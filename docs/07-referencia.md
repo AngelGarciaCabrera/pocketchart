@@ -112,6 +112,10 @@ chart.setData(series);          // quita la carga y lanza la animación de entra
 | `wave` | Tres ondas en movimiento con los colores del tema |
 | `spinner` | Círculo girando con texto |
 | `dots` | Tres puntos que rebotan |
+| `matrix` | Rejilla de 7×7 puntos con una ola diagonal (ciclo de 1,92 s) en los colores de las series 1 y 2 |
+| `custom` | Tu propio dibujo: `loader: { type: 'custom', render(ctx, { w, h, t, dark, colors }) { … } }`, llamado en cada cuadro |
+
+Con `prefers-reduced-motion`, `matrix` y `custom` quedan quietos y sólo muestran el texto.
 
 También: `loading: true` en las opciones para empezar en carga, o el atributo `loading` / `loader="dots"` en `<pocket-chart>`.
 
@@ -213,6 +217,11 @@ PocketChart.create('#grafico', {
 | `bar.padding` | | Hueco libre entre barras (0..1); en ejes de tiempo el ancho sigue a la separación entre fechas |
 | `series[].type: 'band'` | | Banda de fondo a partir de lecturas (luces, riego…). Ver *Bandas de fondo* |
 | `bands` | `[]` | Bandas fijas `{ from, to, color, colorDark?, opacity?, edge? }` |
+| `yBands`, `yLines`, `xLines` | `[]` | Banda objetivo, líneas Min / Max / Avg o fijas, líneas verticales. Ver *Bandas, líneas y zonas* |
+| `series[].zones` | | Color por tramos fuera de rango |
+| `series[].type: 'event'` | | Líneas verticales de evento con chip en la leyenda |
+| `grid.style` | `'lines'` | `'dashed'` o `'dots'` (cuadrícula de puntos) |
+| `bar.style` | `'solid'` | `'dots'`: barras de puntos (`dotValue`, `maxDots`, `dotSize`, `gap`) |
 
 ## Exportar (PNG, PDF, Excel)
 
@@ -427,6 +436,37 @@ series: [
 - Exportar: aparece en `toImage` (también `view: 'full'`), PNG y PDF. En `toData`, Excel y CSV es una columna más, con el valor en `rows` y el texto (`On`/`Off`) en `formatted`.
 - Rendimiento: los intervalos se calculan una vez al recibir los datos; con 200.000 lecturas el arrastre sigue fluido.
 
+## Bandas, líneas y zonas
+
+```js
+create('#vpd', {
+  type: 'line',
+  grid: { style: 'dots' },                                   // 'lines' | 'dashed' | 'dots' (+ dotSize, spacingX: 24)
+  yBands: [{ from: 1.2, to: 1.5, color: '#7cc26b', edgeDash: [3, 3], label: 'Target 1.20–1.50' }],
+  yLines: [
+    { value: 'avg', series: 'vpd', legend: true },            // "Avg 1.38", se recalcula con el zoom
+    { value: 'min', series: 'vpd', legend: true, visible: false },
+    { value: 1.42, label: 'Setpoint' },
+  ],
+  xLines: [{ value: 'now', label: 'Ahora' }],
+  series: [
+    { name: 'Luces', type: 'band', band: { style: 'dots', labels: ['Off', 'On'] }, x, y: luces },
+    { name: 'VPD', id: 'vpd', unit: 'kPa', x, y: vpd,
+      zones: [{ below: 1.2, color: '#d99a2b', label: 'Below target' }, { above: 1.5, color: '#d99a2b' }, { above: 1.8, color: '#d4553f', label: 'Critical' }] },
+    { name: 'Feed Events', type: 'event', data: [t1, t2, t3], color: '#3f8f5a', label: 'Feed', marker: 'top' },
+  ],
+});
+```
+
+- **`yBands`**: `{ from, to, axis?, color, colorDark?, opacity?, edge?, edgeDash?, label?, includeInScale? }`. `from` o `to` en `null` = banda abierta. `axis` es el `id` de un `yAxis` (sin él, el eje principal). La escala Y siempre incluye la banda (`includeInScale: false` lo evita).
+- **`yLines`**: `value` fijo o `'min' | 'max' | 'avg'` de los puntos visibles de `series` (se recalcula con zoom y al ocultar la serie). `label` con `{value}` (por defecto "Avg {value}"), pegada al borde derecho y sin encimarse con otras. `legend: true` le da un chip para encenderla y apagarla, y `visible: false` la deja apagada al empezar.
+- **`zones`**: la línea, el área o la barra cambia de color donde el valor sale del rango. El corte cae justo donde la línea cruza el límite. Si dos zonas se solapan, gana la última. El punto del cursor toma el color de la zona y `label` añade una fila al tooltip. Atajo que reutiliza una banda Y: `zones: { band: 0, outColor: '#d99a2b' }`. El chip de la leyenda mantiene el color de la serie.
+- **`type: 'event'`**: una línea vertical en cada fecha de `data` (o `{ x, label }`), detrás de las series. `marker: 'top'` añade un punto arriba. Varios a menos de 3 px se juntan en una línea más gruesa. Con el cursor a 6 px o menos, el tooltip añade "Feed · 10:42". Tiene chip, sale en `toData()` y no cambia la escala Y. **`xLines`** es lo mismo sin leyenda (`value: 'now'` usa la hora actual de cada `update()`).
+- **`band.style: 'dots'`**: la banda pasa a ser una fila de puntos en un carril de 12 px bajo el área de dibujo (`size`, `step`, `short` para el nombre). Varias bandas así se apilan en carriles.
+- **`bar.style: 'dots'`**: cada barra es una columna de puntos. Con `dotValue` cada punto vale esa cantidad (p. ej. 1 alerta); sin él, la barra más alta tiene `maxDots` (12) y el último punto es más pequeño si es una fracción. También por serie: `bar: { style: 'dots' }`. El tooltip y `toData()` dan el valor real.
+- Orden de dibujo: bandas Y, bandas X, cuadrícula, eventos, series, líneas Y con sus etiquetas, cursor. Todo sale en `toImage()`, PNG y PDF, y acepta `colorDark`.
+- Todo se actualiza con `update({ yBands, yLines, xLines })` sin perder el zoom.
+
 ## Personalizar el estilo
 
 Variables CSS (en cualquier contenedor padre, incluido el `<pocket-chart>`):
@@ -436,9 +476,12 @@ pocket-chart {
   --pocket-bg: #fff;  --pocket-fg: #111;  --pocket-muted: #667;
   --pocket-grid: rgba(0,0,0,.08);  --pocket-radius: 16px;
   --pocket-font: "Inter", system-ui;
+  --pocket-font-data: "JetBrains Mono", monospace;  /* números: ejes, tooltip, chips, rango, etiquetas */
   --pocket-c1: #2a78d6;  /* ... hasta --pocket-c8; versiones oscuras con sufijo -dark */
 }
 ```
+
+`--pocket-font-data` (o `style: { fontData }`) es la fuente de los números. Sin ella se usa `--pocket-font`. Si la fuente aún está cargando, el gráfico espera a `document.fonts.ready` (hasta 1,5 s) para no dibujarse primero con la fuente de respaldo.
 
 La paleta por defecto tiene 8 colores validados para daltonismo en claro y oscuro. El color sigue a la serie: ocultar una serie no repinta las demás.
 

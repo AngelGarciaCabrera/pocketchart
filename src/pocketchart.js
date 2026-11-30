@@ -1,5 +1,5 @@
 /*!
- * PocketChart v0.9.0 — gráficos mobile-first, sin dependencias.
+ * PocketChart v0.10.0 — gráficos mobile-first, sin dependencias.
  * Canvas 2D + Pointer Events. Funciona en vanilla JS, como Web Component
  * (<pocket-chart>) y dentro de cualquier framework o WebView.
  */
@@ -85,7 +85,7 @@ const DEFAULTS = {
     chartStagger: 120,     // ms entre las entradas de varios gráficos que aparecen a la vez
   },
   loading: false,          // true para empezar en estado de carga
-  loader: { type: 'skeleton', text: null }, // skeleton | pulse | wave | spinner | dots
+  loader: { type: 'skeleton', text: null }, // skeleton | pulse | wave | spinner | dots | matrix | custom (con render(ctx, { w, h, t, dark, colors }))
 
   /* --- Estilo --- */
   colors: null,            // ['#hex', ...] colores de las series (tema claro)
@@ -96,7 +96,7 @@ const DEFAULTS = {
   markers: { show: 'auto', size: 3.5, shape: 'circle' }, // show: auto | true | false · shape: circle | square | diamond
   area: { opacity: 0.28 },
   bar: { radius: 4, width: 0.7, padding: null },          // width: fracción del hueco disponible · padding: hueco libre (0..1), alternativa a width
-  grid: { show: true, dashed: false },
+  grid: { show: true, dashed: false },        // style: 'lines' | 'dashed' | 'dots' (+ dotSize, spacingX, vertical)
   axis: { x: true, y: true },
   donut: { thickness: 0.38 },
 };
@@ -117,7 +117,7 @@ const EASINGS = {
     return n * (t -= 2.625 / d) * t + 0.984375;
   },
 };
-const STYLE_VARS = { bg: 'bg', fg: 'fg', muted: 'muted', grid: 'grid', axis: 'axis', chip: 'chip', chipOn: 'chip-on', tip: 'tip', tooltip: 'tip', font: 'font', radius: 'radius' };
+const STYLE_VARS = { bg: 'bg', fg: 'fg', muted: 'muted', grid: 'grid', axis: 'axis', chip: 'chip', chipOn: 'chip-on', tip: 'tip', tooltip: 'tip', font: 'font', fontData: 'font-data', radius: 'radius' };
 
 const TIME_STEPS = [
   1e3, 5e3, 15e3, 3e4, 6e4, 3e5, 9e5, 18e5, 36e5, 108e5, 216e5, 432e5,
@@ -131,7 +131,7 @@ const CSS = `
 --pc-chip:var(--pocket-chip,rgba(22,24,29,.05));--pc-chip-on:var(--pocket-chip-on,rgba(22,24,29,.07));--pc-tip:var(--pocket-tip,#ffffff);
 --pc-line:var(--pocket-line,rgba(22,24,29,.08));
 --pc-shadow:0 4px 18px rgba(16,18,24,.10),0 1px 2px rgba(16,18,24,.06);--pc-radius:var(--pocket-radius,0px);
---pc-font:var(--pocket-font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);
+--pc-font:var(--pocket-font,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif);--pc-font-data:var(--pocket-font-data,var(--pc-font));
 ${PALETTE.light.map((c, i) => `--pc-c${i + 1}:var(--pocket-c${i + 1},${c});`).join('')}
 position:relative;display:block;overflow-x:clip;box-sizing:border-box;background:var(--pc-bg);color:var(--pc-fg);font-family:var(--pc-font);
 font-size:14px;line-height:1.35;-webkit-tap-highlight-color:transparent;border-radius:var(--pc-radius);-webkit-font-smoothing:antialiased}
@@ -167,9 +167,10 @@ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:
 .pc-legend[data-single] .pc-chip[aria-pressed=true]{background:var(--pc-chip-on)}
 .pc-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .pc-dot-band{border-radius:2px;width:10px}
+.pc-dot-line{border-radius:1px;width:12px;height:2px}
 .pc-chip[aria-pressed=false] .pc-dot{background:transparent!important;box-shadow:inset 0 0 0 1.5px var(--pc-muted)}
 .pc-chip[aria-pressed=false]{opacity:.75}
-.pc-chip-val{font-variant-numeric:tabular-nums;color:var(--pc-fg);font-weight:600}
+.pc-chip-val{font-family:var(--pc-font-data);font-variant-numeric:tabular-nums;color:var(--pc-fg);font-weight:600}
 .pc-chip-val:empty{display:none}
 .pc-plot{position:relative;contain:layout paint;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none;border-radius:6px}
 .pc-plot canvas{display:block;width:100%;height:100%}
@@ -177,11 +178,11 @@ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:
 border:1px solid var(--pc-line);padding:7px 10px;font-size:12.5px;min-width:110px;max-width:min(240px,80%);opacity:0;transition:opacity .12s;z-index:3;
 will-change:transform,opacity;contain:layout style}
 .pc-tip.pc-on{opacity:1}
-.pc-tip-h{font-weight:500;font-size:11.5px;color:var(--pc-muted);margin-bottom:3px;white-space:nowrap}
+.pc-tip-h{font-family:var(--pc-font-data);font-weight:500;font-size:11.5px;color:var(--pc-muted);margin-bottom:3px;white-space:nowrap}
 .pc-tip-r{display:flex;align-items:center;gap:7px;white-space:nowrap;padding:1px 0}
 .pc-tip-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--pc-muted)}
 .pc-tip-t{border-top:1px solid var(--pc-grid);margin-top:3px;padding-top:4px}
-.pc-tip-v{font-weight:600;font-variant-numeric:tabular-nums}
+.pc-tip-v{font-family:var(--pc-font-data);font-weight:600;font-variant-numeric:tabular-nums}
 .pc-hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:var(--pc-fg);color:var(--pc-bg);font-size:11.5px;font-weight:500;
 padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .4s;max-width:92%;overflow:hidden;text-overflow:ellipsis}
 .pc-hint.pc-on{opacity:.85}
@@ -189,12 +190,12 @@ padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacit
 .pc-nav canvas{display:block;width:100%;height:100%}
 .pc-range{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--pc-muted);min-height:30px}
 .pc-range[hidden]{display:none}
-.pc-range-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.pc-range-t{font-family:var(--pc-font-data);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .pc-range .pc-btn{height:30px;font-size:12.5px;color:var(--pc-fg);background:var(--pc-chip);padding:0 10px}
 .pc-range .pc-btn svg{width:14px;height:14px}
 .pc-insp{margin-top:8px;border-top:1px solid var(--pc-line);padding-top:8px;font-size:12.5px}
 .pc-insp[hidden]{display:none}
-.pc-insp-h{font-size:11.5px;font-weight:500;color:var(--pc-muted);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-insp-h{font-family:var(--pc-font-data);font-size:11.5px;font-weight:500;color:var(--pc-muted);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc-insp-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:2px 12px}
 .pc-insp .pc-tip-r{min-width:0}
 .pc-rotate{display:none;text-align:center;font-size:12px;color:var(--pc-muted);padding:6px 0 0}
@@ -544,6 +545,12 @@ export class PocketChart {
     this._raf = 0;
     injectStyles(el);
     this._build();
+    // Fuentes web (p. ej. --pocket-font-data): no se dibuja hasta que cargan, así el lienzo no salta de la fuente de respaldo a la buena.
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.status === 'loading') {
+      this._fontWait = true;
+      const done = () => { if (!this._fontWait || this._destroyed) return; this._fontWait = false; this._mwc = null; this._catW = null; this._resolveTheme(); };
+      document.fonts.ready.then(done, done); setTimeout(done, 1500);
+    }
     this._ingest();
     if (this.opts.zoomRange) this._applyZoomRange(this.opts.zoomRange);
     this._resolveTheme();
@@ -911,7 +918,8 @@ export class PocketChart {
 
   /** Series de la tabla de datos: las normales y, al final, las bandas (con su estado en cada fila). */
   _dataSeries(opt = {}) {
-    return opt.series === 'visible' ? [...this._visibleSeries(), ...this._visibleBands()] : [...this._series, ...(this._bands || [])];
+    const ev = (this._events || []).filter((s) => opt.series !== 'visible' || !this._hidden.has(s.key));
+    return [...(opt.series === 'visible' ? [...this._visibleSeries(), ...this._visibleBands()] : [...this._series, ...(this._bands || [])]), ...ev];
   }
 
   /** Tabla de datos (la misma que se exporta a Excel y CSV). */
@@ -1074,7 +1082,9 @@ export class PocketChart {
     if (this._isPie) {
       return this._pie.map((p, i) => ({ key: 'p' + i, name: p.label, color: this._color(i) }));
     }
-    return [...(this._bands || []), ...this._series].map((s) => ({ key: s.key, name: s.name, color: s.color, band: !!s.band }));
+    const dark = this._theme === 'dark';
+    return [...(this._bands || []), ...this._series, ...(this._events || [])].map((s) => ({ key: s.key, name: s.name, color: s.color, band: !!s.band && s.band.style !== 'dots', line: !!s.ev }))
+      .concat((this._ylines || []).filter((l) => l.legend).map((l) => ({ key: l.key, name: l.name, color: toHex((dark && l.colorDark) || l.color || (l.sref ? l.sref.color : this._colors?.muted || '#888')), line: true })));
   }
 
   _renderLegend() {
@@ -1084,7 +1094,7 @@ export class PocketChart {
     this.$legend.toggleAttribute('data-single', this.opts.legend.mode === 'single');
     if (!show) { this.$legend.innerHTML = ''; return; }
     this.$legend.innerHTML = items.map((it) => `<button class="pc-chip" data-key="${esc(it.key)}" aria-pressed="${!this._hidden.has(it.key)}">
-      <span class="pc-dot${it.band ? ' pc-dot-band' : ''}" style="background:${it.color}"></span><span>${esc(it.name)}</span><span class="pc-chip-val"></span></button>`).join('');
+      <span class="pc-dot${it.band ? ' pc-dot-band' : it.line ? ' pc-dot-line' : ''}" style="background:${it.color}"></span><span>${esc(it.name)}</span><span class="pc-chip-val"></span></button>`).join('');
   }
 
   /* ---------- Datos ---------- */
@@ -1102,7 +1112,12 @@ export class PocketChart {
       if (!xs && D.xStart == null) for (let i = 0; i < n; i++) data[i] = ys[i];
       return { ...s, data };
     };
-    const raw = (o.series || []).map((s) => (Array.isArray(s) ? { data: s } : compact(s)));
+    // Eventos (`type: 'event'`): `data` son fechas (o { x, label }); cada una es una línea vertical.
+    const evData = (s) => {
+      const D = Array.isArray(s.data) ? s.data : s.data && s.data.x ? Array.from(s.data.x) : s.x ? Array.from(s.x) : [];
+      return { ...s, data: D.map((d) => (isObj(d) && !(d instanceof Date) ? { x: d.x, y: 1, label: d.label } : [d, 1])) };
+    };
+    const raw = (o.series || []).map((s) => (Array.isArray(s) ? { data: s } : s && s.type === 'event' ? evData(s) : compact(s)));
     // Tipo de eje X
     let xType = o.x.type;
     const sample = raw.map((r) => r.data && r.data.find && r.data.find((d) => d != null)).find((d) => d != null);
@@ -1163,8 +1178,14 @@ export class PocketChart {
         format: s.format || null,
         points: pts,
         band: s.type === 'band' ? { threshold: 0.5, opacity: 0.12, edge: true, hold: true, labels: null, ...(isObj(s.band) ? s.band : {}) } : null,
+        ev: s.type === 'event' ? { dash: s.dash ?? [3, 3], width: s.width ?? s.lineWidth ?? 1, label: s.label ?? s.name ?? '', marker: s.marker ?? null } : null,
+        zones: s.zones || null,
+        barStyle: isObj(s.bar) ? s.bar.style : null,
       };
     });
+    // Eventos: también aparte, como las bandas (sin eje Y, sin escala).
+    this._events = this._series.filter((s) => s.ev);
+    if (this._events.length) this._series = this._series.filter((s) => !s.ev);
     // Bandas de fondo (`type: 'band'`): van aparte. No tienen eje Y, no cuentan para escalas, apilado ni zoom mínimo.
     this._bands = this._series.filter((s) => s.band);
     if (this._bands.length) { this._series = this._series.filter((s) => !s.band); this._bands.forEach((b) => bandIntervals(b)); }
@@ -1172,6 +1193,10 @@ export class PocketChart {
     // Colores: siguen a la entidad (índice de la serie), nunca a su posición visible.
     this._series.forEach((s) => { s.color = s.color || this._color(s.slot); });
     this._bands.forEach((s) => { s.color = s.color || this._color(s.slot); });
+    this._events.forEach((s) => { s.color = s.color || this._color(s.slot); });
+    // Carriles de puntos bajo el área de dibujo (bandas con `band.style: 'dots'`)
+    this._lanes = this._bands.filter((b) => b.band.style === 'dots');
+    this._laneH = this._lanes.length ? this._lanes.length * 12 + 2 : 0;
     // Modo "single": sólo una serie visible a la vez (útil con unidades distintas).
     if (o.legend.mode === 'single' && !this._isPie) {
       const visible = this._series.filter((s) => !this._hidden.has(s.key));
@@ -1189,7 +1214,7 @@ export class PocketChart {
       x0 = Math.min(x0, p[0].x); x1 = Math.max(x1, p[p.length - 1].x);
       for (let i = 1; i < p.length; i++) { const d = p[i].x - p[i - 1].x; if (d > 0 && d < minDx) minDx = d; }
     });
-    this._bands.forEach((s) => { const p = s.points; if (p.length) { x0 = Math.min(x0, p[0].x); x1 = Math.max(x1, p[p.length - 1].x); } });
+    [...this._bands, ...this._events].forEach((s) => { const p = s.points; if (p.length) { x0 = Math.min(x0, p[0].x); x1 = Math.max(x1, p[p.length - 1].x); } });
     if (!isFinite(x0)) { x0 = 0; x1 = 1; }
     const tUnit = xType === 'time' ? 36e5 : 1; // con un solo punto en un eje de tiempo: una hora de margen
     if (!isFinite(minDx)) minDx = (x1 - x0) || tUnit;
@@ -1215,11 +1240,61 @@ export class PocketChart {
     this._yCur = null;
     this._inspect = null;
     this._buildAxes();
+    this._ingestRefs(toX);
     this._computeStacks();
     this._renderHeader();
     this._renderLegend();
     this._renderTable();
   }
+
+  /** Bandas y líneas del eje Y (`yBands`, `yLines`), líneas verticales (`xLines`) y zonas de color de las series. */
+  _ingestRefs(toX) {
+    const o = this.opts;
+    const findS = (ref) => ref == null ? null : this._series.find((s) => s.key === String(ref)) || this._series.find((s) => s.name === ref) || null;
+    // Eje de una banda o línea: el `id` de un yAxis; sin él, el principal (el primero de la izquierda).
+    const axOf = (id, s) => {
+      const L = this._axisList || [];
+      if (s && s.axis) return s.axis;
+      if (id != null) { const a = L.find((ax) => String(ax.id) === String(id)); if (a) return a; }
+      return L.find((ax) => !ax.opposite && ax.show) || L[0] || null;
+    };
+    const num = (v) => (v == null || v === '' || !isFinite(+v) ? null : +v);
+    this._ybands = (Array.isArray(o.yBands) ? o.yBands : []).filter(isObj).map((b) => ({ ...b, from: num(b.from), to: num(b.to), ax: axOf(b.axis) }))
+      .filter((b) => b.from != null || b.to != null);
+    this._ybVer = (this._ybVer || 0) + 1;
+    const VN = { min: 'Min', max: 'Max', avg: 'Avg' };
+    this._ylines = (Array.isArray(o.yLines) ? o.yLines : []).filter(isObj).map((l, i) => {
+      const sref = findS(l.series), kw = typeof l.value === 'string' && VN[l.value] ? l.value : null;
+      const label = l.label !== undefined ? l.label : kw ? VN[kw] + ' {value}' : null;
+      return { ...l, key: 'yl:' + (l.id ?? i), kw, val: kw ? null : num(l.value), sref, ax: axOf(l.axis, kw ? sref : null), label,
+        name: l.name ?? (kw ? VN[kw] : label ? String(label).replace(/\s*\{value\}\s*/g, ' ').trim() : 'Línea ' + (i + 1)) };
+    }).filter((l) => (l.kw ? !!l.sref : l.val != null));
+    // Las que empiezan apagadas (`visible: false`) sólo se apagan la primera vez: después manda la leyenda.
+    this._ylSeen ||= new Set();
+    this._ylines.forEach((l) => { if (l.legend && l.visible === false && !this._ylSeen.has(l.key)) this._hidden.add(l.key); this._ylSeen.add(l.key); });
+    this._xlines = (Array.isArray(o.xLines) ? o.xLines : []).filter(isObj).map((l) => ({ ...l, x: l.value === 'now' ? Date.now() : toX(l.value, 0) })).filter((l) => isFinite(l.x));
+    // Zonas: [{ above, below, color, colorDark, label }] o el atajo { band: n, outColor } que reutiliza una banda Y.
+    this._series.forEach((s) => {
+      let Z = s.zones;
+      if (isObj(Z) && Z.band != null) {
+        const B = this._ybands[Z.band], c = { color: Z.outColor, colorDark: Z.outColorDark };
+        Z = [];
+        if (B && B.from != null) Z.push({ below: B.from, ...c, label: s.zones.labelBelow });
+        if (B && B.to != null) Z.push({ above: B.to, ...c, label: s.zones.labelAbove });
+      }
+      s.zl = Array.isArray(Z) ? Z.filter((z) => isObj(z) && z.color && (num(z.above) != null || num(z.below) != null)).map((z) => ({ ...z, above: num(z.above), below: num(z.below) })) : null;
+      if (s.zl && !s.zl.length) s.zl = null;
+    });
+  }
+
+  /** Zona de color de un valor: la última de la lista que lo contiene (null si ninguna). */
+  _zoneOf(s, v) {
+    if (!s.zl || v == null) return null;
+    for (let i = s.zl.length - 1; i >= 0; i--) { const z = s.zl[i]; if ((z.above == null || v > z.above) && (z.below == null || v < z.below)) return z; }
+    return null;
+  }
+  _zc(z) { return toHex((this._theme === 'dark' && z.colorDark) || z.color); }
+  _zoneColor(s, v) { const z = this._zoneOf(s, v); return z ? this._zc(z) : s.color; }
 
   /* ---------- Apilado ----------
    * Cada punto guarda su valor real en `v`; `y` pasa a ser la cima acumulada y `below` apunta
@@ -1304,7 +1379,7 @@ export class PocketChart {
     const [v0, v1] = this._view;
     // Escala estable: ocultar una serie no cambia la escala de su eje (sólo los apilados se recalculan).
     const vis = ax.series.filter((s) => !this._hidden.has(s.key) || (ax.stable && !s.stackKey));
-    const key = v0 + '|' + v1 + '|' + this._dataVer + '|' + vis.map((s) => s.key).join(',');
+    const key = v0 + '|' + v1 + '|' + this._dataVer + '|' + this._ybVer + '|' + vis.map((s) => s.key).join(',');
     if (ax._tc && ax._tc.key === key) return ax._tc.val;
     let lo, hi;
     if (ax.min != null && ax.max != null && +ax.max > +ax.min) { lo = +ax.min; hi = +ax.max; } // fijo: ni zoom ni datos lo cambian
@@ -1316,6 +1391,7 @@ export class PocketChart {
         const mm = this._rangeMinMax(s, a, b);
         if (mm[0] < lo) lo = mm[0]; if (mm[1] > hi) hi = mm[1];
       });
+      [lo, hi] = this._bandScale(ax, lo, hi);
       if (!isFinite(lo)) { lo = 0; hi = 1; }
       const zero = ax.zero ?? vis.some((s) => s.type === 'bar' || s.type === 'area' || s.stackKey);
       if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
@@ -1330,6 +1406,16 @@ export class PocketChart {
     }
     ax._tc = { key, val: [lo, hi] };
     return ax._tc.val;
+  }
+
+  /** La escala Y incluye las bandas Y completas (`includeInScale`, por defecto true) para que el objetivo se vea siempre. */
+  _bandScale(ax, lo, hi) {
+    (this._ybands || []).forEach((b) => {
+      if (b.includeInScale === false || (ax && b.ax !== ax)) return;
+      if (b.from != null) { lo = Math.min(lo, b.from); hi = Math.max(hi, b.from); }
+      if (b.to != null) { lo = Math.min(lo, b.to); hi = Math.max(hi, b.to); }
+    });
+    return [lo, hi];
   }
 
   _fmtAxisTick(ax, v, step) {
@@ -1359,7 +1445,7 @@ export class PocketChart {
     const yCount = Math.max(2, Math.floor(H / 56));
     const active = this._axisList.filter((ax) => ax.series.some((s) => !this._hidden.has(s.key)));
     if (this._axW !== W) { this._axW = W; this._axisList.forEach((ax) => (ax.compact = false)); } // al girar o redimensionar se recalcula
-    ctx.font = `11px ${C.font}`;
+    ctx.font = `11px ${C.fontData}`;
     active.forEach((ax) => {
       const t = this._axisTarget(ax);
       if (!ax.cur || snap) ax.cur = t.slice();
@@ -1397,22 +1483,18 @@ export class PocketChart {
     if (moving) this.invalidate();
     const titled = [...left, ...right].some((a) => a.title);
     const top = titled ? 24 : 10;
-    const r = this._plotRect = { x: this._padCur.l, y: top, w: Math.max(10, W - this._padCur.l - this._padCur.r), h: Math.max(10, H - top - 26) };
+    const r = this._plotRect = { x: this._padCur.l, y: top, w: Math.max(10, W - this._padCur.l - this._padCur.r), h: Math.max(10, H - top - 26 - this._laneH) };
     const axisIn = this._enter ? clamp((this._now - this._enter.t0) / 300, 0, 1) : 1;
     ctx.globalAlpha = axisIn;
     // Cuadrícula: sigue al primer eje de la izquierda (o al primero visible)
     const primary = this._primary = left[0] || active.find((a) => a.show) || active[0];
+    const gys = [];
     if (primary) {
       this._useAxis(primary);
       primary.ticks.forEach((v) => {
         const y = Math.round(this._sy(v)) + 0.5;
         if (y < r.y - 4 || y > r.y + r.h + 4) return;
-        if (G.show !== false || v === 0) {
-          ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.lineWidth = 1;
-          ctx.setLineDash(G.dashed && v !== 0 ? [4, 4] : []);
-          ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
-          ctx.setLineDash([]);
-        }
+        if (G.show !== false || v === 0) this._gridLine(y, v, r, gys);
       });
     }
     // Cada eje: línea, marcas y etiquetas con el color de su serie
@@ -1440,10 +1522,39 @@ export class PocketChart {
     right.forEach((ax) => { drawAxis(ax, r.x + r.w + off, 1); off += ax.w; });
     ctx.strokeStyle = C.axis; ctx.beginPath(); ctx.moveTo(r.x, r.y + r.h + 0.5); ctx.lineTo(r.x + r.w, r.y + r.h + 0.5); ctx.stroke();
     ctx.textAlign = 'right';
+    this._xTickPx = null;
     if (AX.x !== false) this._renderXAxis(W, H);
+    if (gys.length) this._gridDots(gys, r);
     ctx.globalAlpha = 1;
     if (primary) this._useAxis(primary);
     return r;
+  }
+
+  /** Una línea horizontal de la cuadrícula. Con `grid.style: 'dots'` sólo guarda su altura (los puntos van después del eje X). */
+  _gridLine(y, v, r, gys) {
+    const ctx = this.ctx, C = this._colors, G = this.opts.grid || {};
+    const st = G.style || (G.dashed ? 'dashed' : 'lines');
+    if (st === 'dots' && v !== 0) { gys.push(y); return; }
+    ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.lineWidth = 1;
+    ctx.setLineDash(st === 'dashed' && v !== 0 ? [4, 4] : []);
+    ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** Cuadrícula de puntos: un punto en cada cruce de marca Y con marca X (o cada `spacingX` px), siguiendo zoom y pan. */
+  _gridDots(gys, r) {
+    const ctx = this.ctx, G = this.opts.grid || {}, rad = Math.max(0.4, +G.dotSize || 1);
+    let xs;
+    if (typeof G.spacingX === 'number' && G.spacingX >= 2) {
+      const sp = G.spacingX, [v0, v1] = this._view, k = r.w / (v1 - v0), off = ((-v0 * k) % sp + sp) % sp;
+      xs = []; for (let x = r.x + off; x <= r.x + r.w + 0.5; x += sp) xs.push(x);
+    } else if (G.vertical === false) { xs = []; for (let x = r.x + 3; x <= r.x + r.w; x += 6) xs.push(x); }
+    else xs = this._xTickPx && this._xTickPx.length ? this._xTickPx : [];
+    if (!xs.length) return;
+    ctx.fillStyle = this._colors.grid;
+    ctx.beginPath();
+    gys.forEach((y) => xs.forEach((x) => { ctx.moveTo(x + rad, y); ctx.arc(x, y, rad, 0, Math.PI * 2); }));
+    ctx.fill();
   }
 
   /** Recalcula el apilado tras mostrar u ocultar series, con transición. */
@@ -1500,6 +1611,8 @@ export class PocketChart {
     const cs = getComputedStyle(this.root);
     const v = (n) => cs.getPropertyValue(n).trim();
     this._colors = { bg: v('--pc-bg'), fg: v('--pc-fg'), muted: v('--pc-muted'), grid: v('--pc-grid'), axis: v('--pc-axis'), font: v('--pc-font') || 'system-ui' };
+    // Fuente de los números (ejes, valores del tooltip, chips, rango, etiquetas de líneas). Sin --pocket-font-data, la misma.
+    this._colors.fontData = v('--pc-font-data') || this._colors.font;
     const custom = th === 'dark' ? this.opts.colorsDark || this.opts.colors : this.opts.colors;
     this._mwc = null; this._navKey = null;
     this._palette = custom && custom.length ? custom.map(toHex) : Array.from({ length: 8 }, (_, i) => v(`--pc-c${i + 1}`) || PALETTE[th][i]);
@@ -1507,7 +1620,7 @@ export class PocketChart {
       const src = this.opts.series[s.slot] || {};
       s.color = toHex((th === 'dark' && src.colorDark) || src.color || this._color(s.slot));
     });
-    this._bands?.forEach((s) => {
+    [...(this._bands || []), ...(this._events || [])].forEach((s) => {
       const src = this.opts.series[s.slot] || {};
       s.color = toHex((th === 'dark' && src.colorDark) || src.color || this._color(s.slot));
     });
@@ -1520,6 +1633,7 @@ export class PocketChart {
   _nf(maxFrac) { const k = 'n' + maxFrac; return (this._nfc ||= {})[k] ||= new Intl.NumberFormat(this._locale, { maximumFractionDigits: maxFrac }); }
   _df(opts) { const k = JSON.stringify(opts); return (this._dfc ||= {})[k] ||= new Intl.DateTimeFormat(this._locale, opts); }
   _fmtY(v, s) {
+    if (s && s.ev) return v == null ? '' : typeof v === 'string' ? v : String(s.ev.label || '1');
     if (s && s.band) { const L = Array.isArray(s.band.labels) ? s.band.labels : ['0', '1']; return String(L[this._bandOn(v, s) ? 1 : 0] ?? ''); }
     if (v == null) return '–';
     const own = s && s.axis && s.axis.key !== '__default';
@@ -1672,7 +1786,7 @@ export class PocketChart {
   _toggleKey(key, solo) {
     const was = new Set(this._hidden);
     const items = this._legendItems().map((i) => i.key);
-    const isBand = (this._bands || []).some((b) => b.key === key);
+    const isBand = !this._series.some((s) => s.key === key); // bandas, eventos y líneas Y
     if ((solo || this.opts.legend.mode === 'single') && !isBand) {
       // Las bandas no participan del modo "single" ni del "sólo esta": conservan su estado.
       const sk = this._series.map((s) => s.key), keepB = items.filter((k) => !sk.includes(k) && this._hidden.has(k));
@@ -1986,7 +2100,7 @@ export class PocketChart {
   _yTarget() {
     const o = this.opts.y, vis = o.stable ? this._series.filter((s) => !this._hidden.has(s.key) || !s.stackKey) : this._visibleSeries();
     const [v0, v1] = this._view;
-    const key = v0 + '|' + v1 + '|' + this._dataVer + '|' + vis.map((s) => s.key).join(',');
+    const key = v0 + '|' + v1 + '|' + this._dataVer + '|' + this._ybVer + '|' + vis.map((s) => s.key).join(',');
     if (this._ytc && this._ytc.key === key && this._ytc.o === o) return this._ytc.val;
     let lo = Infinity, hi = -Infinity;
     vis.forEach((s) => {
@@ -1995,6 +2109,7 @@ export class PocketChart {
       const mm = this._rangeMinMax(s, a, b);
       if (mm[0] < lo) lo = mm[0]; if (mm[1] > hi) hi = mm[1];
     });
+    [lo, hi] = this._bandScale(null, lo, hi);
     if (!isFinite(lo)) { lo = 0; hi = 1; }
     const zero = o.zero ?? vis.some((s) => s.type === 'bar' || s.type === 'area' || s.stackKey);
     if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
@@ -2074,7 +2189,8 @@ export class PocketChart {
     const W = c._w, H = c._h;
     if (!W || !H) return;
     ctx.clearRect(0, 0, W, H);
-    ctx.font = `11px ${this._colors.font}`;
+    if (this._fontWait) return;
+    ctx.font = `11px ${this._colors.fontData}`;
     this._now = performance.now();
     if (this._loading) { this._renderLoading(W, H); return; }
     if (this._error) { this._renderError(W, H); return; }
@@ -2105,7 +2221,7 @@ export class PocketChart {
     const yLabels = yTicks.map((v) => this._fmtYTick(v, yStep));
     // El ancho del eje usa la etiqueta más larga del dominio objetivo, así no "tiembla" durante la animación.
     const yW = Math.max(18, ...yLabels.map((l) => this._mw(l)), this._mw(this._fmtYTick(target[0], yStep)), this._mw(this._fmtYTick(target[1], yStep)));
-    r = this._plotRect = { x: yW + 10, y: 10, w: Math.max(10, W - yW - 10 - 8), h: Math.max(10, H - 10 - 26) };
+    r = this._plotRect = { x: yW + 10, y: 10, w: Math.max(10, W - yW - 10 - 8), h: Math.max(10, H - 10 - 26 - this._laneH) };
 
     const C = this._colors;
     // Rejilla + etiquetas Y
@@ -2115,24 +2231,23 @@ export class PocketChart {
     if (!showY) { r.x = 8; r.w = Math.max(10, W - 16); }
     const axisIn = this._enter ? clamp((this._now - this._enter.t0) / 300, 0, 1) : 1; // ejes aparecen con un fundido breve
     ctx.globalAlpha = axisIn;
+    const gys = [];
     yTicks.forEach((v, i) => {
       const y = Math.round(this._sy(v)) + 0.5;
       if (y < r.y - 4 || y > r.y + r.h + 4) return;
-      if (G.show !== false || v === 0) {
-        ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.lineWidth = 1;
-        ctx.setLineDash(G.dashed && v !== 0 ? [4, 4] : []);
-        ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      if (G.show !== false || v === 0) this._gridLine(y, v, r, gys);
       if (showY) { ctx.fillStyle = C.muted; ctx.fillText(yLabels[i], r.x - 8, y); }
     });
     // Línea base inferior
     ctx.strokeStyle = C.axis; ctx.beginPath(); ctx.moveTo(r.x, r.y + r.h + 0.5); ctx.lineTo(r.x + r.w, r.y + r.h + 0.5); ctx.stroke();
+    this._xTickPx = null;
     if (AX.x !== false) this._renderXAxis(W, H);
+    if (gys.length) this._gridDots(gys, r);
     ctx.globalAlpha = 1;
     }
 
-    if (this._bands.length || this._sbands.length) this._drawBands(r, H);
+    if (this._bands.length || this._sbands.length || this._ybands.length) this._drawBands(r, H);
+    if (this._events.length || this._xlines.length) this._drawEvents(r);
 
     // Series (recortadas al área de dibujo + animación de entrada)
     const A = this._anim;
@@ -2155,6 +2270,8 @@ export class PocketChart {
     vis.filter((s) => s.type === 'scatter').forEach((s) => this._drawScatter(on(s)));
     ctx.restore();
     if (M && this._primary) this._useAxis(this._primary);
+    if (this._ylines.length || this._ybands.some((b) => b.label) || this._xlines.some((l) => l.label)) this._drawOverlay(r);
+    if (this._lanes.length) this._drawLanes(r);
 
     this._drawInspect();
     if (!this.$nav.hidden) this._renderNav();
@@ -2236,22 +2353,23 @@ export class PocketChart {
       for (let v = Math.ceil(v0 / step) * step; v <= v1; v += step) ticks.push({ v, label: this.opts.x.format ? this.opts.x.format(v, 'tick') : this._fmtTick(v, step) });
     }
     ctx.textBaseline = 'top'; ctx.fillStyle = C.muted;
+    this._xTickPx = ticks.map((t) => this._sx(t.v)).filter((x) => x >= r.x - 0.5 && x <= r.x + r.w + 0.5);
     let lastRight = -Infinity;
     ticks.forEach((t) => {
       const x = this._sx(t.v);
       if (x < r.x - 1 || x > r.x + r.w + 1) return;
-      ctx.font = `${t.strong ? 600 : 400} 11px ${C.font}`;
+      ctx.font = `${t.strong ? 600 : 400} 11px ${C.fontData}`;
       const w = this._mw(t.label);
       // Nunca cortar etiquetas en los bordes: se desplazan hacia dentro.
       const cx = clamp(x, w / 2 + 2, W - w / 2 - 2);
       if (cx - w / 2 < lastRight + 6) return;
-      ctx.font = `${t.strong ? 600 : 400} 11px ${C.font}`;
+      ctx.font = `${t.strong ? 600 : 400} 11px ${C.fontData}`;
       ctx.fillStyle = t.strong ? C.fg : C.muted;
       ctx.textAlign = 'center';
-      ctx.fillText(t.label, cx, r.y + r.h + 8);
+      ctx.fillText(t.label, cx, r.y + r.h + this._laneH + 8);
       lastRight = cx + w / 2;
     });
-    ctx.font = `11px ${C.font}`;
+    ctx.font = `11px ${C.fontData}`;
   }
 
   _fitText(s, max) {
@@ -2395,7 +2513,7 @@ export class PocketChart {
     const curve = dense ? 'linear' : s.curve;
     const base = this._sy(this._baseVal);
     const lw = s.lineWidth ?? o.line.width ?? 2;
-    segs.forEach((seg) => {
+    const paint = (color) => segs.forEach((seg) => {
       if (area) {
         const op = s.fillOpacity ?? o.area.opacity ?? 0.28;
         if (s.stackKey) {
@@ -2406,10 +2524,10 @@ export class PocketChart {
           this._tracePath(seg, curve, false);
           this._tracePath(low, curve, false);
           ctx.closePath();
-          ctx.fillStyle = this._alpha(s.color, Math.min(1, op * 2)); ctx.fill();
+          ctx.fillStyle = this._alpha(color, Math.min(1, op * 2)); ctx.fill();
         } else {
         const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-        g.addColorStop(0, this._alpha(s.color, op)); g.addColorStop(1, this._alpha(s.color, op * 0.08));
+        g.addColorStop(0, this._alpha(color, op)); g.addColorStop(1, this._alpha(color, op * 0.08));
         ctx.beginPath();
         ctx.moveTo(seg[0][0], base); ctx.lineTo(seg[0][0], seg[0][1]);
         this._tracePath(seg, curve, false);
@@ -2421,8 +2539,18 @@ export class PocketChart {
       ctx.beginPath();
       this._tracePath(seg, curve);
       ctx.setLineDash(s.dash || o.line.dash || []);
-      ctx.strokeStyle = s.color; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
       ctx.setLineDash([]);
+    });
+    paint(s.color);
+    // Zonas: la misma línea, recortada a la franja de cada zona y en su color. El corte cae justo donde la línea cruza el límite.
+    if (s.zl) s.zl.forEach((z) => {
+      const yTop = z.below == null ? -1e5 : this._sy(z.below), yBot = z.above == null ? 1e5 : this._sy(z.above);
+      const a = Math.min(yTop, yBot), b = Math.max(yTop, yBot);
+      if (b <= r.y - 2 || a >= r.y + r.h + 2) return;
+      ctx.save(); ctx.beginPath(); ctx.rect(-1e4, a, 2e4, b - a); ctx.clip();
+      paint(this._zc(z));
+      ctx.restore();
     });
     // Marcadores: automáticos cuando hay espacio de sobra, o forzados por opción.
     const M = { ...o.markers, ...(s.markers || {}) };
@@ -2430,7 +2558,7 @@ export class PocketChart {
     // Las líneas punteadas (consignas, setpoints) no llevan marcadores salvo que se pidan.
     const dashed = (s.dash || o.line.dash || []).length > 0;
     const show = M.show === true || (M.show === 'auto' && !dashed && !dense && total && r.w / total > 14);
-    if (show && !dense) segs.forEach((seg) => seg.forEach((q) => this._marker(q[0], q[1], (M.size ?? 3.5) * this._popScale(q[0]), s.color, 2, M.shape)));
+    if (show && !dense) segs.forEach((seg) => seg.forEach((q) => this._marker(q[0], q[1], (M.size ?? 3.5) * this._popScale(q[0]), s.zl ? this._zoneColor(s, q[2].v) : s.color, 2, M.shape)));
   }
 
   /** Escala extra de marcadores durante la entrada "pop". */
@@ -2475,6 +2603,15 @@ export class PocketChart {
     ctx.fillStyle = s.color;
     const hl = this._inspect && this._inspect.x;
     const R = s.radius ?? B.radius ?? 4;
+    // Barras de puntos: cada punto vale `dotValue` (o lo justo para que la barra más alta tenga `maxDots`).
+    const dots = (s.barStyle || B.style) === 'dots';
+    let du = 0, ppu = 0, drad = 0;
+    if (dots) {
+      du = +B.dotValue > 0 ? +B.dotValue : this._dotUnit(B);
+      ppu = Math.abs(this._sy(this._baseVal + du) - this._sy(this._baseVal));
+      const d = typeof B.dotSize === 'number' ? B.dotSize : Math.min(bw, ppu - (B.gap ?? 2));
+      drad = Math.max(0.75, d / 2);
+    }
     for (let i = a; i < b; i++) {
       const q = p[i]; if (q.y == null) continue;
       const cx = this._sx(q.x);
@@ -2485,12 +2622,37 @@ export class PocketChart {
       if (h < 0.5) continue;
       if (q.below && h > 2.5) { h -= 1; if (val < bv) top += 1; } // fina separación entre segmentos
       ctx.globalAlpha = (hl != null && hl !== q.x ? 0.45 : 1) * (this._enter && this._anim.enter === 'fade' ? this._p(0) : 1);
+      if (s.zl) ctx.fillStyle = this._zoneColor(s, q.v);
+      if (dots && ppu >= 2) {
+        // Columna de puntos desde la base del segmento; el último, más pequeño si es una fracción.
+        const n = Math.abs(val - bv) / du, full = Math.floor(n + 1e-6), fr = n - full, dir = val >= bv ? 1 : -1, cx2 = x + bw / 2;
+        ctx.beginPath();
+        for (let j = 0; j <= full; j++) {
+          const rr = j < full ? drad : fr > 0.05 ? drad * Math.max(0.35, Math.sqrt(fr)) : 0;
+          if (rr <= 0) continue;
+          const cy = this._sy(bv + dir * (j + 0.5) * du);
+          ctx.moveTo(cx2 + rr, cy); ctx.arc(cx2, cy, rr, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        continue;
+      }
       const rad = s.stackKey && !q.edge ? 0 : Math.min(R, bw / 2, h);
       ctx.beginPath();
       if (ctx.roundRect && rad > 0) ctx.roundRect(x, top, bw, h, val >= bv ? [rad, rad, 0, 0] : [0, 0, rad, rad]); else ctx.rect(x, top, bw, h);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Valor de un punto en barras de puntos sin `dotValue`: la barra más alta (de todos los datos visibles) tiene `maxDots` puntos. */
+  _dotUnit(B) {
+    const key = this._dataVer + '|' + [...this._hidden].join(',') + '|' + (B.maxDots || 12);
+    if (this._duc && this._duc.key === key) return this._duc.v;
+    let m = 0;
+    this._visibleSeries().forEach((s) => { if (s.type === 'bar') s.points.forEach((q) => { if (q.y != null && Math.abs(q.y) > m) m = Math.abs(q.y); }); });
+    const v = m > 0 ? m / (B.maxDots || 12) : 1;
+    this._duc = { key, v };
+    return v;
   }
 
   _dot(x, y, rad, color, ring = 2) { this._marker(x, y, rad, color, ring, 'circle'); }
@@ -2530,7 +2692,7 @@ export class PocketChart {
     const dark = this._theme === 'dark';
     this._sbands.forEach((b) => fill(b.a, b.b, toHex((dark && b.colorDark) || b.color || '#FFD60A'), b.opacity ?? 0.12, !!b.edge, true, true));
     this._bands.forEach((b) => {
-      if (this._hidden.has(b.key)) return;
+      if (this._hidden.has(b.key) || b.band.style === 'dots') return;
       const S = b.iv.s, E = b.iv.e, n = S.length, op = +b.band.opacity || 0.12, x00 = b.points.length ? b.points[0].x : -Infinity;
       // Primer intervalo que termina dentro de la vista (búsqueda binaria)
       let lo = 0, hi = n;
@@ -2544,7 +2706,150 @@ export class PocketChart {
       }
       if (ca != null) fill(ca, cb, b.color, op, b.band.edge, ca > x00, cb !== Infinity);
     });
+    // Bandas Y (objetivo): detrás de las bandas X. Cada una en la escala de su eje.
+    this._ybands.forEach((b) => {
+      if (this._multi) { if (!b.ax || !b.ax.cur) return; this._useAxis(b.ax); }
+      const ya = b.to == null ? r.y - 2 : this._sy(b.to), yb = b.from == null ? r.y + r.h + 2 : this._sy(b.from);
+      const top = Math.max(r.y - 2, Math.min(ya, yb)), bot = Math.min(r.y + r.h + 2, Math.max(ya, yb));
+      const color = toHex((dark && b.colorDark) || b.color || this._color(0)), op = b.opacity ?? 0.12;
+      if (b.edge !== false) {
+        ctx.strokeStyle = this._alpha(color, Math.min(0.8, op * 4) * enter); ctx.lineWidth = 1;
+        ctx.setLineDash(Array.isArray(b.edgeDash) ? b.edgeDash : []);
+        [b.to != null && ya, b.from != null && yb].forEach((y) => { if (y !== false && y >= r.y - 1 && y <= r.y + r.h + 1) { const yy = Math.round(y) + 0.5; ctx.beginPath(); ctx.moveTo(X0, yy); ctx.lineTo(X1, yy); ctx.stroke(); } });
+        ctx.setLineDash([]);
+      }
+      if (bot > top) { ctx.fillStyle = this._alpha(color, op * enter); ctx.fillRect(X0, top, r.w, bot - top); }
+    });
+    if (this._multi && this._primary) this._useAxis(this._primary);
     ctx.restore();
+  }
+
+  /** Eventos (`type: 'event'`) y `xLines`: líneas verticales detrás de las series. Los eventos a menos de 3 px se juntan. */
+  _drawEvents(r) {
+    const ctx = this.ctx, [v0, v1] = this._view, dark = this._theme === 'dark';
+    ctx.save(); ctx.beginPath(); ctx.rect(r.x - 1, r.y - 4, r.w + 2, r.h + 4); ctx.clip();
+    const vline = (x, color, width, dash, marker) => {
+      const xx = Math.round(x) + (width % 2 ? 0.5 : 0);
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(xx, r.y); ctx.lineTo(xx, r.y + r.h); ctx.stroke();
+      if (marker) { ctx.setLineDash([]); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(xx, r.y + 3, 2.5, 0, Math.PI * 2); ctx.fill(); }
+    };
+    this._events.forEach((e) => {
+      if (this._hidden.has(e.key)) return;
+      const p = e.points, E = e.ev;
+      let i = Math.max(0, lowerBound(p, v0) - 1), cx = null, n = 0, sum = 0;
+      const flush = () => { if (n) vline(sum / n, e.color, n > 1 ? Math.max(2, E.width * 2) : E.width, E.dash, E.marker === 'top'); n = 0; sum = 0; };
+      for (; i < p.length && p[i].x <= v1; i++) {
+        const x = this._sx(p[i].x);
+        if (x < r.x - 1) continue;
+        if (n && x - cx > 3) flush();
+        if (!n) cx = x;
+        n++; sum += x;
+      }
+      flush();
+    });
+    this._xlines.forEach((l) => {
+      if (l.x < v0 || l.x > v1) return;
+      vline(this._sx(l.x), toHex((dark && l.colorDark) || l.color || this._colors.muted), l.width ?? 1, l.dash ?? [3, 3], l.marker === 'top');
+    });
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /** Valor de una línea Y: fijo, o min / max / avg de los puntos visibles de su serie (se recalcula con zoom). */
+  _ylValue(l) {
+    if (!l.kw) return l.val;
+    const s = l.sref, p = s.points, [v0, v1] = this._view;
+    const key = v0 + '|' + v1 + '|' + this._dataVer;
+    if (l._c && l._c.key === key) return l._c.v;
+    const a = lowerBound(p, v0), b = lowerBound(p, v1 + 1e-9 * Math.abs(v1 || 1));
+    let v = null;
+    if (l.kw === 'avg') { let sum = 0, n = 0; for (let i = a; i < b; i++) { const q = p[i].v; if (q != null) { sum += q; n++; } } v = n ? sum / n : null; }
+    else { for (let i = a; i < b; i++) { const q = p[i].v; if (q != null && (v == null || (l.kw === 'min' ? q < v : q > v))) v = q; } }
+    l._c = { key, v };
+    return v;
+  }
+
+  /** Encima de las series: líneas Y con su etiqueta, etiquetas de bandas Y y de xLines. Las etiquetas nunca salen del área de dibujo. */
+  _drawOverlay(r) {
+    const ctx = this.ctx, C = this._colors, dark = this._theme === 'dark';
+    const label = (txt, x, y, color, align, base) => {
+      ctx.font = `500 10.5px ${C.fontData}`; ctx.textAlign = align; ctx.textBaseline = base;
+      ctx.lineJoin = 'round'; ctx.strokeStyle = C.bg || '#fff'; ctx.lineWidth = 3; ctx.strokeText(txt, x, y);
+      ctx.fillStyle = color; ctx.fillText(txt, x, y);
+    };
+    ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y - 10, r.w, r.h + 10); ctx.clip();
+    const right = []; // etiquetas del borde derecho: se reparten para que no se encimen
+    const put = (txt, y, color, base) => right.push({ txt, color, top: base === 'top' ? y : y - 12 });
+    this._ylines.forEach((l) => {
+      if (this._hidden.has(l.key) || (l.sref && this._hidden.has(l.sref.key))) return;
+      const v = this._ylValue(l); if (v == null) return;
+      if (this._multi) { if (!l.ax || !l.ax.cur) return; this._useAxis(l.ax); }
+      const y = this._sy(v); if (y < r.y - 0.5 || y > r.y + r.h + 0.5) return;
+      const color = toHex((dark && l.colorDark) || l.color || (l.sref ? l.sref.color : C.muted));
+      const yy = Math.round(y) + 0.5;
+      ctx.strokeStyle = color; ctx.lineWidth = l.width ?? 1; ctx.setLineDash(l.dash !== undefined ? l.dash || [] : [4, 4]);
+      ctx.beginPath(); ctx.moveTo(r.x, yy); ctx.lineTo(r.x + r.w, yy); ctx.stroke(); ctx.setLineDash([]);
+      if (l.label) {
+        const txt = this._fill(l.label, { value: this._fmtY(v, l.sref ? { ...l.sref, unit: '' } : { axis: l.ax, unit: '' }), name: l.name });
+        const up = y - r.y > 16;
+        put(txt, up ? yy - 3 : yy + 3, color, up ? 'bottom' : 'top');
+      }
+    });
+    this._ybands.forEach((b) => {
+      if (!b.label) return;
+      if (this._multi) { if (!b.ax || !b.ax.cur) return; this._useAxis(b.ax); }
+      const top = b.to == null ? r.y : Math.max(r.y, this._sy(b.to)), bot = b.from == null ? r.y + r.h : Math.min(r.y + r.h, this._sy(b.from));
+      if (bot < r.y || top > r.y + r.h) return;
+      const color = toHex((dark && b.colorDark) || b.color || this._color(0));
+      const inside = bot - top >= 16;
+      put(b.label, inside ? top + 3 : Math.max(r.y + 11, top - 3), color, inside ? 'top' : 'bottom');
+    });
+    right.sort((a, b) => a.top - b.top);
+    for (let i = 1; i < right.length; i++) if (right[i].top < right[i - 1].top + 13) right[i].top = right[i - 1].top + 13;
+    for (let i = right.length - 1; i >= 0; i--) { const lim = i === right.length - 1 ? r.y + r.h - 13 : right[i + 1].top - 13; if (right[i].top > lim) right[i].top = lim; }
+    right.forEach((L) => label(L.txt, r.x + r.w - 4, Math.max(r.y - 8, L.top), L.color, 'right', 'top'));
+    this._xlines.forEach((l) => {
+      if (!l.label) return;
+      const x = this._sx(l.x); if (x < r.x - 1 || x > r.x + r.w + 1) return;
+      const color = toHex((dark && l.colorDark) || l.color || C.muted);
+      ctx.font = `500 10.5px ${C.fontData}`;
+      const right = x + 4 + ctx.measureText(l.label).width > r.x + r.w;
+      label(l.label, right ? x - 4 : x + 4, r.y + 2, color, right ? 'right' : 'left', 'top');
+    });
+    if (this._multi && this._primary) this._useAxis(this._primary);
+    ctx.restore();
+    ctx.font = `11px ${C.fontData}`;
+  }
+
+  /** Bandas con `band.style: 'dots'`: un carril de 12 px por banda entre el área de dibujo y las etiquetas del eje X. */
+  _drawLanes(r) {
+    const ctx = this.ctx, C = this._colors, [v0, v1] = this._view;
+    this._lanes.forEach((b, li) => {
+      const cy = r.y + r.h + 2 + li * 12 + 6, B = b.band;
+      const name = B.short ?? b.name ?? '';
+      ctx.font = `500 9.5px ${C.font}`;
+      const nw = this._mw(name), inside = nw > r.x - 8; // sin sitio a la izquierda: el nombre va dentro del carril
+      if (!this._hidden.has(b.key)) {
+        const step = typeof B.step === 'number' && B.step >= 2 ? B.step : 7, rad = (+B.size || 3) / 2 + 0.25;
+        const S = b.iv.s, E = b.iv.e, n = S.length, k = (v1 - v0) / r.w;
+        const on = [], off = [];
+        let j = 0;
+        for (let x = r.x + step / 2 + (inside && name ? nw + 6 : 0); x <= r.x + r.w; x += step) {
+          const t = v0 + (x - r.x) * k;
+          while (j < n && E[j] <= t) j++;
+          (j < n && S[j] <= t ? on : off).push(x);
+        }
+        ctx.fillStyle = C.grid; ctx.beginPath(); off.forEach((x) => { ctx.moveTo(x + 1, cy); ctx.arc(x, cy, 1, 0, Math.PI * 2); }); ctx.fill();
+        ctx.fillStyle = b.color; ctx.beginPath(); on.forEach((x) => { ctx.moveTo(x + rad, cy); ctx.arc(x, cy, rad, 0, Math.PI * 2); }); ctx.fill();
+      }
+      if (name) {
+        ctx.font = `500 9.5px ${C.font}`; ctx.fillStyle = C.muted; ctx.textBaseline = 'middle';
+        ctx.textAlign = inside ? 'left' : 'right';
+        ctx.fillText(inside ? this._fitText(name, r.w / 3) : name, inside ? r.x + 1 : r.x - 6, cy);
+      }
+    });
+    ctx.font = `11px ${C.fontData}`;
   }
 
   _alpha(hex, a) {
@@ -2604,6 +2909,15 @@ export class PocketChart {
       const p = s.points[holdIndex(s.points, x)];
       if (p) rows.push({ s, q: { x: p.x, v: p.v, y: null, raw: p.raw, i: p.i } });
     });
+    // Eventos a 6 px o menos del cursor: "Feed · 10:42" (o cuántos son, si están juntos).
+    (this._events || []).forEach((s) => {
+      if (this._hidden.has(s.key) || !s.points.length) return;
+      const px = this._sx(x), j = nearestIndex(s.points, x), e = s.points[j];
+      if (!e || Math.abs(this._sx(e.x) - px) > 6) return;
+      let n = 0; for (let k = lowerBound(s.points, this._invX(this._sx(e.x) - 3)); k < s.points.length && this._sx(s.points[k].x) <= this._sx(e.x) + 3; k++) n++;
+      const t = this._xType === 'time' ? this._df({ hour: '2-digit', minute: '2-digit' }).format(e.x) : this._fmtXFull(e.x);
+      rows.push({ s, q: { x: e.x, v: (e.label ? `${e.label} · ` : '') + t + (n > 1 ? ` ×${n}` : ''), y: null, raw: e.raw, i: e.i }, count: n });
+    });
     return { id: 'x' + x, x, rows };
   }
 
@@ -2617,7 +2931,7 @@ export class PocketChart {
   _applyInspect(hit, py, touch) {
     const changed = !this._inspect || this._inspect.id !== hit.id;
     this._inspect = { ...hit, py, touch };
-    if (changed) { if (touch) navigator.vibrate?.(3); this._emit('inspect', { x: hit.x, label: this._fmtXFull(hit.x), points: hit.rows.map((r) => ({ series: r.s.name, id: r.s.key, x: r.q.x, y: r.q.v, data: r.q.raw, color: r.s.color, formatted: this._fmtY(r.q.v, r.s), ...(r.s.band ? { type: 'band', on: this._bandOn(r.q.v, r.s), state: this._bandOn(r.q.v, r.s) ? 'on' : 'off' } : this._multi ? { unit: r.s.unit, yAxis: { id: r.s.yAxisOpt && r.s.yAxisOpt.id != null ? r.s.yAxisOpt.id : null, min: r.s.axis.cur ? r.s.axis.cur[0] : r.s.axis.min, max: r.s.axis.cur ? r.s.axis.cur[1] : r.s.axis.max, opposite: r.s.axis.opposite } } : {}) })) }); }
+    if (changed) { if (touch) navigator.vibrate?.(3); this._emit('inspect', { x: hit.x, label: this._fmtXFull(hit.x), points: hit.rows.map((r) => ({ series: r.s.name, id: r.s.key, x: r.q.x, y: r.q.v, data: r.q.raw, color: r.s.color, formatted: this._fmtY(r.q.v, r.s), ...(r.s.ev ? { type: 'event', y: null, count: r.count || 1 } : r.s.band ? { type: 'band', on: this._bandOn(r.q.v, r.s), state: this._bandOn(r.q.v, r.s) ? 'on' : 'off' } : this._multi ? { unit: r.s.unit, yAxis: { id: r.s.yAxisOpt && r.s.yAxisOpt.id != null ? r.s.yAxisOpt.id : null, min: r.s.axis.cur ? r.s.axis.cur[0] : r.s.axis.min, max: r.s.axis.cur ? r.s.axis.cur[1] : r.s.axis.max, opposite: r.s.axis.opposite } } : {}) })) }); }
     this.invalidate();
   }
 
@@ -2650,7 +2964,7 @@ export class PocketChart {
       if (this._multi) this._useAxis(s.axis);
       const y = this._sy(this._v(q));
       top = Math.min(top, y);
-      if (s.type !== 'bar') this._dot(this._sx(q.x), y, 5, s.color, 2.5);
+      if (s.type !== 'bar') this._dot(this._sx(q.x), y, 5, s.zl ? this._zoneColor(s, q.v) : s.color, 2.5);
     });
     if (this._multi && this._primary) this._useAxis(this._primary);
     // Valores en vivo dentro de los chips de la leyenda (sólo cuando cambia el punto: tocar el DOM es caro)
@@ -2669,7 +2983,7 @@ export class PocketChart {
 
   /** Valores de una selección para plantillas: total, porcentaje y textos ya formateados. */
   _tipVars(ins) {
-    const rows = ins.rows.filter((r) => r.q.v != null && !r.s.band);
+    const rows = ins.rows.filter((r) => r.q.v != null && !r.s.band && !r.s.ev);
     const st = rows.filter((r) => r.s.stackKey);
     const grp = st.length > 1 ? st : rows;
     const total = grp.reduce((n, r) => n + r.q.v, 0);
@@ -2679,8 +2993,13 @@ export class PocketChart {
   }
   /** Orden del tooltip: con series apiladas, la capa de arriba primero; las bandas, al final. */
   _tipOrder(ins) {
-    const sr = ins.rows.filter((r) => !r.s.band), br = ins.rows.filter((r) => r.s.band);
+    const sr = ins.rows.filter((r) => !r.s.band && !r.s.ev), br = ins.rows.filter((r) => r.s.band || r.s.ev);
     return [...(!ins.scatter && this._stacked && sr.length && sr.every((r) => r.s.stackKey) ? sr.reverse() : sr), ...br];
+  }
+  /** Fila extra del tooltip con la zona del valor ("Above target"), si la zona tiene `label`. */
+  _zoneRow(s, q) {
+    const z = s.zl && this._zoneOf(s, q.v);
+    return z && z.label ? `<div class="pc-tip-r pc-tip-z"><span class="pc-dot" style="background:${this._zc(z)}"></span><span class="pc-tip-n" style="color:${this._zc(z)}">${esc(z.label)}</span></div>` : '';
   }
   _bandOn(v, s) { return v != null && v > (+s.band.threshold || 0); }
   _fill(tpl, vars) { return String(tpl).replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : '')); }
@@ -2693,7 +3012,7 @@ export class PocketChart {
     const head = ins.scatter ? `${esc(ins.rows[0].s.name)}` : esc(this._fmtXFull(ins.x));
     // Con series apiladas, el orden del tooltip sigue al dibujo: la capa de arriba, primero.
     const list = this._tipOrder(ins);
-    const rows = list.map(({ s, q }) => `<div class="pc-tip-r"><span class="pc-dot${s.band ? ' pc-dot-band' : ''}" style="background:${s.color}"></span><span class="pc-tip-n">${esc(ins.scatter ? (q.label ?? `x ${this._nf(2).format(q.x)}`) : s.name)}</span><span class="pc-tip-v">${esc(this._fmtY(q.v, s))}${s.stackKey && this._pct && q.v != null ? ` <span class="pc-tip-n">· ${this._nf(1).format(q.y - (q.below ? q.below.y : 0))} %</span>` : ''}</span></div>`).join('');
+    const rows = list.map(({ s, q }) => `<div class="pc-tip-r"><span class="pc-dot${s.band ? ' pc-dot-band' : s.ev ? ' pc-dot-line' : ''}" style="background:${s.zl ? this._zoneColor(s, q.v) : s.color}"></span><span class="pc-tip-n">${esc(ins.scatter ? (q.label ?? `x ${this._nf(2).format(q.x)}`) : (s.ev && s.ev.label) || s.name)}</span><span class="pc-tip-v">${esc(this._fmtY(q.v, s))}${s.stackKey && this._pct && q.v != null ? ` <span class="pc-tip-n">· ${this._nf(1).format(q.y - (q.below ? q.below.y : 0))} %</span>` : ''}</span></div>${this._zoneRow(s, q)}`).join('');
     // Total de las series apiladas en ese punto
     const st = ins.scatter ? [] : ins.rows.filter((r) => r.s.stackKey && r.q.v != null);
     const total = st.length > 1 ? `<div class="pc-tip-r pc-tip-t"><span class="pc-tip-n">${esc(this.t.total)}</span><span class="pc-tip-v">${esc(this._fmtY(st.reduce((n, r) => n + r.q.v, 0), st[0].s))}</span></div>` : '';
@@ -2707,12 +3026,12 @@ export class PocketChart {
     const list = this._tipOrder(ins);
     const tpl = T.template || '{series}|{value} {unit}';
     const rows = list.map(({ s, q }) => {
-      const vars = { x: V.x, series: s.name, value: q.v == null && !s.band ? '–' : this._fmtY(q.v, { ...s, unit: '' }), unit: q.v == null || s.band ? '' : s.unit, total: V.totalTxt,
+      const vars = { x: V.x, series: (s.ev && s.ev.label) || s.name, value: q.v == null && !s.band ? '–' : this._fmtY(q.v, { ...s, unit: '' }), unit: q.v == null || s.band ? '' : s.unit, total: V.totalTxt,
         percent: q.v == null || !V.sumAbs ? '' : this._nf(1).format(Math.abs(q.v) / V.sumAbs * 100) + '%' };
       const txt = this._fill(tpl, vars).replace(/\s+$/, '');
       const cut = txt.indexOf('|'); // "nombre|valor" separa en dos columnas
       const body = cut >= 0 ? `<span class="pc-tip-n">${esc(txt.slice(0, cut))}</span><span class="pc-tip-v">${esc(txt.slice(cut + 1).trim())}</span>` : `<span class="pc-tip-n" style="color:inherit">${esc(txt)}</span>`;
-      return `<div class="pc-tip-r"><span class="pc-dot" style="background:${s.color}"></span>${body}</div>`;
+      return `<div class="pc-tip-r"><span class="pc-dot" style="background:${s.zl ? this._zoneColor(s, q.v) : s.color}"></span>${body}</div>${this._zoneRow(s, q)}`;
     }).join('');
     const showTotal = T.footer || (ins.rows.filter((r) => r.s.stackKey && r.q.v != null).length > 1);
     const foot = showTotal ? (() => {
@@ -2801,6 +3120,23 @@ export class PocketChart {
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.strokeStyle = C.grid; ctx.stroke();
       const a = (t / 1000) * Math.PI * 2.2, len = Math.PI * (0.5 + 0.35 * Math.sin(t / 380));
       ctx.beginPath(); ctx.arc(cx, cy, r, a, a + len); ctx.strokeStyle = accent; ctx.stroke();
+    } else if (type === 'matrix') {
+      // Rejilla de 7×7 puntos con una ola diagonal (125 BPM: un ciclo cada 1,92 s). Quieta con movimiento reducido.
+      if (!reduceMotion()) {
+        const n = 7, gap = 9, ox = W / 2 - (n - 1) * gap / 2, oy = H / 2 - (text ? 16 : 0) - (n - 1) * gap / 2;
+        const c1 = L.color || this._color(0), c2 = this._color(1);
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+          const ph = (t / 1920 - (i + j) / (2 * n - 2)) % 1, k = Math.pow(Math.max(0, Math.cos(ph * Math.PI * 2)), 3);
+          ctx.beginPath(); ctx.arc(ox + i * gap, oy + j * gap, 2.4 + k * 0.8, 0, Math.PI * 2);
+          ctx.fillStyle = k > 0.5 ? this._alpha(c1, 0.35 + 0.65 * k) : this._alpha(c2, 0.18 + 0.5 * k); ctx.fill();
+        }
+      }
+    } else if (type === 'custom') {
+      if (typeof L.render === 'function' && !reduceMotion()) {
+        ctx.save();
+        try { L.render(ctx, { w: W, h: H, t, dark: this._theme === 'dark', colors: { ...C, series: this._palette || [] } }); } catch (e) { console.warn('PocketChart: loader.render', e); }
+        ctx.restore();
+      }
     } else if (type === 'dots') {
       const cy = H / 2 - (text ? 10 : 0);
       for (let i = 0; i < 3; i++) {
@@ -2811,7 +3147,7 @@ export class PocketChart {
     }
     if (text) {
       ctx.fillStyle = C.muted; ctx.font = `500 13px ${C.font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, W / 2, type === 'wave' ? H - 18 : H / 2 + 26);
+      ctx.fillText(text, W / 2, type === 'wave' ? H - 18 : type === 'matrix' ? H / 2 + (reduceMotion() ? 0 : 28) : type === 'custom' && reduceMotion() ? H / 2 : H / 2 + 26);
       ctx.font = `11px ${C.font}`;
     }
   }

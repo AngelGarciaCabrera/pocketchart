@@ -11,7 +11,9 @@ export type DataPoint =
 
 export type Easing = 'linear' | 'easeIn' | 'easeOut' | 'easeOutCubic' | 'easeInOut' | 'back' | 'elastic' | 'bounce' | ((t: number) => number);
 export type EnterAnimation = 'draw' | 'grow' | 'wave' | 'pop' | 'fade' | 'none';
-export type LoaderType = 'skeleton' | 'pulse' | 'wave' | 'spinner' | 'dots';
+export type LoaderType = 'skeleton' | 'pulse' | 'wave' | 'spinner' | 'dots' | 'matrix' | 'custom';
+/** Loader propio (`loader.type: 'custom'`): se llama en cada cuadro mientras carga. */
+export type LoaderRender = (ctx: CanvasRenderingContext2D, info: { w: number; h: number; t: number; dark: boolean; colors: Record<string, unknown> & { series: string[] } }) => void;
 export type MarkerShape = 'circle' | 'square' | 'diamond';
 /** También acepta los nombres del backend: `straight` (= linear) y `stepline` (= step). */
 export type Curve = 'smooth' | 'linear' | 'step' | 'straight' | 'stepline' | 'monotone';
@@ -68,10 +70,18 @@ export interface Series extends Omit<NumberFormatOptions, 'format'> {
   x?: ArrayLike<number | string>;
   y?: ArrayLike<number | null>;
   unit?: string;
-  /** `'band'`: banda de fondo (luces encendidas, riego activo…). Ver `band`. */
-  type?: Exclude<ChartType, 'pie' | 'donut'> | 'band';
+  /** `'band'`: banda de fondo (luces encendidas, riego activo…). `'event'`: líneas verticales en cada fecha de `data`. */
+  type?: Exclude<ChartType, 'pie' | 'donut'> | 'band' | 'event';
   /** Solo con `type: 'band'`. */
   band?: BandOptions;
+  /** Color por tramos: la línea, el área o la barra cambia de color donde el valor sale del rango. Gana la última zona que contiene el valor. */
+  zones?: Zone[] | { band: number; outColor: string; outColorDark?: string; labelAbove?: string; labelBelow?: string };
+  /** Barras de esta serie hechas de puntos. */
+  bar?: { style?: 'solid' | 'dots' };
+  /** Solo con `type: 'event'`: texto del tooltip ("Feed · 10:42"), grosor y punto arriba. */
+  label?: string;
+  width?: number;
+  marker?: 'top' | null;
   color?: string;
   colorDark?: string;
   curve?: Curve;
@@ -101,6 +111,76 @@ export interface BandOptions {
   hold?: boolean;
   /** Textos de [apagada, encendida] en tooltip, panel y toData (por defecto ['0', '1']). */
   labels?: [string, string];
+  /** 'dots': fila de puntos en un carril de 12 px bajo el área de dibujo (en lugar de franja de fondo). */
+  style?: 'fill' | 'dots';
+  lane?: 'bottom';
+  /** Diámetro del punto encendido (por defecto 3). */
+  size?: number;
+  /** Separación entre puntos en px ('auto' = 7). */
+  step?: number | 'auto';
+  /** Nombre corto a la izquierda del carril (por defecto, `name`). */
+  short?: string;
+}
+
+/** Zona de color de una serie (`zones`). */
+export interface Zone {
+  above?: number;
+  below?: number;
+  color: string;
+  colorDark?: string;
+  /** Fila extra en el tooltip, p. ej. "Above target". */
+  label?: string;
+}
+
+/** Banda horizontal en el eje Y (`yBands`), p. ej. el objetivo 1.20–1.50 kPa. */
+export interface YBand {
+  /** `null` = abierta hacia abajo. */
+  from?: number | null;
+  /** `null` = abierta hacia arriba. */
+  to?: number | null;
+  /** `id` de un `yAxis`. Sin él, el eje principal. */
+  axis?: string | number;
+  color?: string;
+  colorDark?: string;
+  opacity?: number;
+  /** Líneas en los bordes (por defecto true) y su trazo. */
+  edge?: boolean;
+  edgeDash?: number[];
+  label?: string;
+  /** La escala Y incluye la banda completa (por defecto true). */
+  includeInScale?: boolean;
+}
+
+/** Línea horizontal (`yLines`): un valor fijo o el mínimo, máximo o promedio visible de una serie. */
+export interface YLine {
+  id?: string | number;
+  value: number | 'min' | 'max' | 'avg';
+  /** `id` o nombre de la serie (necesario con 'min' | 'max' | 'avg'). */
+  series?: string | number;
+  axis?: string | number;
+  /** Plantilla con `{value}` (por defecto 'Avg {value}'…). `null` = sin etiqueta. */
+  label?: string | null;
+  /** Texto del chip de la leyenda. */
+  name?: string;
+  color?: string;
+  colorDark?: string;
+  dash?: number[] | null;
+  width?: number;
+  /** Chip en la leyenda para encenderla y apagarla. */
+  legend?: boolean;
+  /** `false`: empieza apagada (con `legend: true`). */
+  visible?: boolean;
+}
+
+/** Línea vertical sin leyenda (`xLines`). */
+export interface XLine {
+  value: number | string | Date | 'now';
+  label?: string;
+  color?: string;
+  colorDark?: string;
+  dash?: number[];
+  width?: number;
+  marker?: 'top';
 }
 
 /** Banda fija (opción `bands`): sólo dibujo, sin leyenda ni tooltip. */
@@ -117,6 +197,8 @@ export interface StaticBand {
 export interface StyleOptions {
   bg?: string; fg?: string; muted?: string; grid?: string; axis?: string;
   chip?: string; chipOn?: string; tip?: string; line?: string; font?: string; radius?: number | string;
+  /** Fuente de los números (ejes, valores del tooltip y chips, rango, etiquetas). Por defecto, `font`. */
+  fontData?: string;
 }
 
 export type ExportFormat = 'png' | 'pdf' | 'xlsx' | 'csv';
@@ -222,7 +304,7 @@ export interface PocketChartOptions {
     chartStagger?: number;
   };
   loading?: boolean | { type?: LoaderType; text?: string; color?: string };
-  loader?: { type?: LoaderType; text?: string | null; color?: string };
+  loader?: { type?: LoaderType; text?: string | null; color?: string; render?: LoaderRender };
   colors?: string[] | null;
   colorsDark?: string[] | null;
   style?: StyleOptions;
@@ -231,8 +313,16 @@ export interface PocketChartOptions {
   markers?: MarkerOptions;
   area?: { opacity?: number };
   /** `padding`: hueco libre entre barras (0..1). En ejes de tiempo el ancho sigue a la separación entre fechas. */
-  bar?: { radius?: number; width?: number; padding?: number | null };
-  grid?: { show?: boolean; dashed?: boolean };
+  /** `style: 'dots'`: barras hechas de puntos (`dotValue` = valor de cada punto; sin él, la más alta tiene `maxDots`). */
+  bar?: { radius?: number; width?: number; padding?: number | null; style?: 'solid' | 'dots'; dotSize?: number | 'auto'; gap?: number; maxDots?: number; dotValue?: number };
+  /** `style: 'dots'`: un punto en cada cruce de marcas (o cada `spacingX` px). */
+  grid?: { show?: boolean; dashed?: boolean; style?: 'lines' | 'dashed' | 'dots'; dotSize?: number; spacingX?: number | 'ticks'; vertical?: boolean };
+  /** Bandas horizontales del eje Y (objetivo). */
+  yBands?: YBand[];
+  /** Líneas horizontales: valor fijo o min / max / avg de una serie. */
+  yLines?: YLine[];
+  /** Líneas verticales sueltas (sin leyenda). */
+  xLines?: XLine[];
   /** Bandas fijas de fondo (detrás de la rejilla y las series). */
   bands?: StaticBand[];
   axis?: { x?: boolean; y?: boolean };
@@ -253,7 +343,9 @@ export interface InspectEvent {
     /** Solo con ejes múltiples: eje de la serie y su dominio actual. */
     yAxis?: { id: string | number | null; min: number; max: number; opposite: boolean };
     /** Solo bandas: estado vigente en esa fecha. */
-    type?: 'band'; on?: boolean; state?: 'on' | 'off';
+    type?: 'band' | 'event'; on?: boolean; state?: 'on' | 'off';
+    /** Solo eventos: cuántos hay juntos bajo el cursor. */
+    count?: number;
   }[];
 }
 

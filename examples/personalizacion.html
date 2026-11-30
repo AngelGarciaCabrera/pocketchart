@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PocketChart · Personalización (0.10)</title>
+  <style>
+    body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: #f5f6f8; }
+    .card { max-width: 640px; margin: 0 auto 12px; background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 14px; padding: 16px 14px; }
+    /* Números en monoespaciada, textos en la fuente normal */
+    .card { --pocket-font-data: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+    button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 0; background: #3f8f5a; color: #fff; }
+    @media (prefers-color-scheme: dark) { body { background: #0e0f12; } .card { background: #15171b; border-color: rgba(255,255,255,.08); } }
+  </style>
+</head>
+<body>
+  <div class="card"><div id="vpd"></div><p><button id="cargar">Recargar (loader matrix)</button></p></div>
+  <div class="card"><div id="suelo"></div></div>
+  <div class="card"><div id="cosecha"></div></div>
+  <div class="card"><div id="alertas"></div></div>
+
+  <script type="module">
+    import { create } from '../dist/pocketchart.esm.js';
+
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const base = t0.getTime() - 864e5;
+    const hora = (i) => (i / 12) % 24;
+
+    // VPD de 24 h: banda objetivo, Min / Max / Avg en la leyenda, tramos fuera de rango, luces como fila de puntos
+    const x = Array.from({ length: 288 }, (_, i) => base + i * 3e5);
+    const vpd = x.map((_, i) => +(1.3 + 0.25 * Math.sin((hora(i) - 9) / 24 * 2 * Math.PI) + (hora(i) >= 15 && hora(i) < 18 ? 0.35 * Math.sin((hora(i) - 15) / 3 * Math.PI) : 0)).toFixed(3));
+    const opciones = {
+      type: 'line', title: 'VPD', subtitle: 'Últimas 24 h', x: { format: 'HH:mm' },
+      grid: { style: 'dots' },
+      yBands: [{ from: 1.2, to: 1.5, color: '#7cc26b', edgeDash: [3, 3], label: 'Target 1.20–1.50' }],
+      yLines: [
+        { value: 'avg', series: 'vpd', legend: true },
+        { value: 'min', series: 'vpd', legend: true, visible: false },
+        { value: 'max', series: 'vpd', legend: true, visible: false },
+      ],
+      xLines: [{ value: base + 14.8 * 36e5, label: 'Alerta 2:48 PM', color: '#d4553f' }],
+      loader: { type: 'matrix', text: 'Syncing…' },
+      series: [
+        { name: 'Luces', type: 'band', color: '#b8d95e', band: { style: 'dots', labels: ['Apagadas', 'Encendidas'] }, x, y: x.map((_, i) => (hora(i) >= 6 ? 1 : 0)) },
+        { name: 'VPD', id: 'vpd', unit: 'kPa', format: 'decimal2', color: '#161616', colorDark: '#f4f4f4', x, y: vpd,
+          zones: [
+            { below: 1.2, color: '#d99a2b', label: 'Por debajo' },
+            { above: 1.5, color: '#d99a2b', label: 'Por encima' },
+            { above: 1.8, color: '#d4553f', colorDark: '#e06a55', label: 'Crítico' },
+          ] },
+      ],
+    };
+    const chart = create('#vpd', opciones);
+    document.getElementById('cargar').onclick = () => chart.load(new Promise((ok) => setTimeout(() => ok(opciones.series), 2500)));
+
+    // Soil History: riegos como líneas de evento con chip en la leyenda
+    const sx = Array.from({ length: 7 * 24 }, (_, i) => base - 6 * 864e5 + i * 36e5);
+    const riegos = []; for (let d = 0; d < 7; d++) riegos.push(base - 6 * 864e5 + d * 864e5 + 8 * 36e5, base - 6 * 864e5 + d * 864e5 + 13 * 36e5);
+    create('#suelo', {
+      type: 'line', title: 'Soil History', x: { format: 'MM/dd' },
+      series: [
+        { name: 'VWC', unit: '%', x: sx, y: sx.map((_, i) => +(40 + 8 * Math.sin(i / 7)).toFixed(1)) },
+        { name: 'Feed Events', type: 'event', data: riegos, color: '#3f8f5a', label: 'Feed', marker: 'top' },
+      ],
+    });
+
+    // Harvest Yield: barras de puntos (la más alta tiene 12)
+    create('#cosecha', {
+      type: 'column', title: 'Harvest Yield', subtitle: 'g por cosecha', bar: { style: 'dots', maxDots: 12 }, categories: ['H1', 'H2', 'H3', 'H4', 'H5', 'H6'],
+      animation: { enter: 'grow' },
+      series: [{ name: 'Cosecha', unit: 'g', color: '#3f8f5a', data: [420, 510, 380, 615, 560, 480] }],
+    });
+
+    // Tendencia de alertas: un punto = una alerta
+    const dias = Array.from({ length: 14 }, (_, i) => base - (13 - i) * 864e5);
+    create('#alertas', {
+      type: 'column', stack: true, title: 'Alertas', subtitle: 'Últimos 14 días', x: { format: 'MM/dd' }, bar: { style: 'dots', dotValue: 1 },
+      series: [
+        { name: 'AFS', color: '#3f8f5a', data: dias.map((t, i) => [t, (i * 3) % 4]) },
+        { name: 'ENV', color: '#878493', data: dias.map((t, i) => [t, (i * 5) % 3]) },
+      ],
+    });
+  </script>
+</body>
+</html>

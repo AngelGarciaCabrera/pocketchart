@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.10.0 — 2026-11-30
+- Bandas y líneas en el eje Y: `yBands` (banda objetivo, abierta con `null`, en la escala del eje que elijas) y `yLines` (valor fijo o `min` / `max` / `avg` de los puntos visibles, con chip opcional en la leyenda y `visible: false`).
+- Color por tramos: `series[].zones` corta la línea, el área o la barra justo donde cruza el límite; el cursor y el tooltip toman el color y la etiqueta de la zona. Atajo `zones: { band, outColor }`.
+- Estilo de puntos: cuadrícula `grid.style: 'dots'`, banda como fila de puntos (`band.style: 'dots'`, en su propio carril) y barras de puntos (`bar.style: 'dots'`, `dotValue`, `maxDots`).
+- Líneas verticales: series `type: 'event'` (chip, tooltip "Feed · 10:42", `toData()`, se juntan si están muy cerca) y `xLines` (con `'now'`).
+- Fuente de los números: `--pocket-font-data` / `style.fontData`; espera a `document.fonts.ready` antes del primer dibujo.
+- Loaders `matrix` (rejilla de 7×7 puntos) y `custom` (`render(ctx, { w, h, t, dark, colors })`).
+- Sin las opciones nuevas, el gráfico se ve igual que en 0.9.0. Ejemplo nuevo: `examples/personalizacion.html`.
+
 ## 0.9.0 — 2026-11-24
 - Bandas de fondo: series `type: 'band'` (`band: { threshold, opacity, edge, hold, labels }`) y bandas fijas `bands: [{ from, to, color }]`. Detrás de la rejilla y las series, sin eje Y, siguen al zoom y al pan, con chip en la leyenda, estado en tooltip, panel, `inspect`, `toImage` y `toData`/Excel.
 - Sin bandas, el gráfico se ve igual que en 0.8.1.

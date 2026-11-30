@@ -27,7 +27,7 @@ Ligera (~21 KB gzip), **sin dependencias**, y funciona en HTML, JavaScript, Reac
 ## Empezar en 30 segundos
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AngelGarciaCabrera/pocketchart@v0.9.0/dist/pocketchart.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AngelGarciaCabrera/pocketchart@v0.10.0/dist/pocketchart.min.js"></script>
 
 <pocket-chart type="line" title="Ventas" animation="draw">
   <script type="application/json">
@@ -90,7 +90,7 @@ pocketchart/
 ├── integrations/
 │   ├── react/PocketChart.jsx           Componente React
 │   └── react-native/                   Componente React Native (WebView)
-├── examples/                           Ejemplos HTML y JavaScript listos para abrir
+├── examples/                           Ejemplos HTML y JavaScript listos para abrir (personalizacion.html: lo nuevo de la 0.10)
 ├── demo/                               Demo interactiva con panel de personalización
 └── docs/                               Guías
 ```
