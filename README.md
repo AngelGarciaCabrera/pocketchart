@@ -27,7 +27,7 @@ Ligera (~21 KB gzip), **sin dependencias**, y funciona en HTML, JavaScript, Reac
 ## Empezar en 30 segundos
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/AngelGarciaCabrera/pocketchart@v0.10.0/dist/pocketchart.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/AngelGarciaCabrera/pocketchart@v0.11.0/dist/pocketchart.min.js"></script>
 
 <pocket-chart type="line" title="Ventas" animation="draw">
   <script type="application/json">

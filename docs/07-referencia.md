@@ -446,6 +446,7 @@ create('#vpd', {
   yLines: [
     { value: 'avg', series: 'vpd', legend: true },            // "Avg 1.38", se recalcula con el zoom
     { value: 'min', series: 'vpd', legend: true, visible: false },
+    { value: 'max', series: 'vpd', name: 'VPD Max', mark: true },   // punto + "VPD Max 1.72 · 14:35"
     { value: 1.42, label: 'Setpoint' },
   ],
   xLines: [{ value: 'now', label: 'Ahora' }],
@@ -460,6 +461,7 @@ create('#vpd', {
 
 - **`yBands`**: `{ from, to, axis?, color, colorDark?, opacity?, edge?, edgeDash?, label?, includeInScale? }`. `from` o `to` en `null` = banda abierta. `axis` es el `id` de un `yAxis` (sin él, el eje principal). La escala Y siempre incluye la banda (`includeInScale: false` lo evita).
 - **`yLines`**: `value` fijo o `'min' | 'max' | 'avg'` de los puntos visibles de `series` (se recalcula con zoom y al ocultar la serie). `label` con `{value}` (por defecto "Avg {value}"), pegada al borde derecho y sin encimarse con otras. `legend: true` le da un chip para encenderla y apagarla, y `visible: false` la deja apagada al empezar.
+- **`yLines[].mark`**: con `value: 'max' | 'min'` y `mark: true` se dibuja un punto con halo, del color de la serie, en el punto visible donde ocurre el extremo (si hay empate, la primera vez), con una etiqueta `markLabel` (por defecto `'{name} {value} · {x}'`; `{x}` sale con `tooltip.dateFormat`). Max va arriba y Min abajo; si no cabe o pisa otra etiqueta se pone del otro lado, y cerca de los bordes se ancla hacia dentro. `mark: { label: null }` deja sólo el punto; `mark: { size: 9 }` cambia el diámetro. Se recalcula con el zoom.
 - **`zones`**: la línea, el área o la barra cambia de color donde el valor sale del rango. El corte cae justo donde la línea cruza el límite. Si dos zonas se solapan, gana la última. El punto del cursor toma el color de la zona y `label` añade una fila al tooltip. Atajo que reutiliza una banda Y: `zones: { band: 0, outColor: '#d99a2b' }`. El chip de la leyenda mantiene el color de la serie.
 - **`type: 'event'`**: una línea vertical en cada fecha de `data` (o `{ x, label }`), detrás de las series. `marker: 'top'` añade un punto arriba. Varios a menos de 3 px se juntan en una línea más gruesa. Con el cursor a 6 px o menos, el tooltip añade "Feed · 10:42". Tiene chip, sale en `toData()` y no cambia la escala Y. **`xLines`** es lo mismo sin leyenda (`value: 'now'` usa la hora actual de cada `update()`).
 - **`band.style: 'dots'`**: la banda pasa a ser una fila de puntos en un carril de 12 px bajo el área de dibujo (`size`, `step`, `short` para el nombre). Varias bandas así se apilan en carriles.

@@ -170,6 +170,14 @@ export interface YLine {
   legend?: boolean;
   /** `false`: empieza apagada (con `legend: true`). */
   visible?: boolean;
+  /**
+   * Con `value: 'min' | 'max'`: punto con halo, del color de la serie, donde ocurre el extremo visible
+   * (en un empate, la primera vez) y etiqueta junto a él. Max arriba y Min abajo; se invierte si no cabe.
+   * Objeto: `label` (plantilla, `null` = sólo el punto) y `size` (diámetro del punto, 7 por defecto).
+   */
+  mark?: boolean | { label?: string | null; size?: number };
+  /** Plantilla de la etiqueta de `mark`: `{name}`, `{value}`, `{x}` (con `tooltip.dateFormat`). Por defecto '{name} {value} · {x}'. */
+  markLabel?: string | null;
 }
 
 /** Línea vertical sin leyenda (`xLines`). */

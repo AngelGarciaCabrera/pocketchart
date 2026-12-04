@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.11.0 — 2026-12-04
+- `yLines[].mark`: con `value: 'max' | 'min'`, marca dónde ocurre el extremo visible con un punto con halo del color de la serie y una etiqueta (`markLabel`, por defecto `'{name} {value} · {x}'`, con `{x}` en el formato de `tooltip.dateFormat`). En un empate gana la primera ocurrencia. Max arriba y Min abajo, invertida si no cabe o pisa otra etiqueta y anclada hacia dentro en los bordes. Se recalcula con el zoom y funciona con varios ejes y en `toImage()`.
+- Sin `mark`, el dibujo es idéntico al de 0.10.0.
+
 ## 0.10.0 — 2026-11-30
 - Bandas y líneas en el eje Y: `yBands` (banda objetivo, abierta con `null`, en la escala del eje que elijas) y `yLines` (valor fijo o `min` / `max` / `avg` de los puntos visibles, con chip opcional en la leyenda y `visible: false`).
 - Color por tramos: `series[].zones` corta la línea, el área o la barra justo donde cruza el límite; el cursor y el tooltip toman el color y la etiqueta de la zona. Atajo `zones: { band, outColor }`.

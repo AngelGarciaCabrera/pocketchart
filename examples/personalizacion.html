@@ -36,7 +36,7 @@
       yLines: [
         { value: 'avg', series: 'vpd', legend: true },
         { value: 'min', series: 'vpd', legend: true, visible: false },
-        { value: 'max', series: 'vpd', legend: true, visible: false },
+        { value: 'max', series: 'vpd', name: 'VPD Max', legend: true, visible: false, mark: true }, // al encenderla marca cuándo ocurrió
       ],
       xLines: [{ value: base + 14.8 * 36e5, label: 'Alerta 2:48 PM', color: '#d4553f' }],
       loader: { type: 'matrix', text: 'Syncing…' },

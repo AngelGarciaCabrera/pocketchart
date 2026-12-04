@@ -1,5 +1,5 @@
 /*!
- * PocketChart v0.10.0 — gráficos mobile-first, sin dependencias.
+ * PocketChart v0.11.0 — gráficos mobile-first, sin dependencias.
  * Canvas 2D + Pointer Events. Funciona en vanilla JS, como Web Component
  * (<pocket-chart>) y dentro de cualquier framework o WebView.
  */
@@ -2763,10 +2763,11 @@ export class PocketChart {
     const key = v0 + '|' + v1 + '|' + this._dataVer;
     if (l._c && l._c.key === key) return l._c.v;
     const a = lowerBound(p, v0), b = lowerBound(p, v1 + 1e-9 * Math.abs(v1 || 1));
-    let v = null;
+    let v = null, at = -1;
     if (l.kw === 'avg') { let sum = 0, n = 0; for (let i = a; i < b; i++) { const q = p[i].v; if (q != null) { sum += q; n++; } } v = n ? sum / n : null; }
-    else { for (let i = a; i < b; i++) { const q = p[i].v; if (q != null && (v == null || (l.kw === 'min' ? q < v : q > v))) v = q; } }
-    l._c = { key, v };
+    // Comparación estricta: en un empate se queda la primera ocurrencia.
+    else { for (let i = a; i < b; i++) { const q = p[i].v; if (q != null && (v == null || (l.kw === 'min' ? q < v : q > v))) { v = q; at = i; } } }
+    l._c = { key, v, x: at >= 0 ? p[at].x : null };
     return v;
   }
 
@@ -2805,10 +2806,49 @@ export class PocketChart {
       const inside = bot - top >= 16;
       put(b.label, inside ? top + 3 : Math.max(r.y + 11, top - 3), color, inside ? 'top' : 'bottom');
     });
+    const marks = []; // `mark: true` en líneas min / max: punto y etiqueta donde ocurre el extremo
+    this._ylines.forEach((l) => {
+      if (!l.mark || (l.kw !== 'min' && l.kw !== 'max')) return;
+      if (this._hidden.has(l.key) || this._hidden.has(l.sref.key)) return;
+      const v = this._ylValue(l), xv = l._c && l._c.x; if (v == null || xv == null) return;
+      if (this._multi) { if (!l.ax || !l.ax.cur) return; this._useAxis(l.ax); }
+      const px = this._sx(xv), py = this._sy(v);
+      if (px < r.x - 0.5 || px > r.x + r.w + 0.5 || py < r.y - 0.5 || py > r.y + r.h + 0.5) return;
+      const M = isObj(l.mark) ? l.mark : {};
+      const color = toHex((dark && l.sref.colorDark) || l.sref.color || C.muted);
+      const tpl = M.label !== undefined ? M.label : l.markLabel !== undefined ? l.markLabel : '{name} {value} · {x}';
+      marks.push({ txt: tpl ? this._fill(String(tpl), { value: this._fmtY(v, { ...l.sref, unit: '' }), name: l.name, x: this._fmtXFull(xv) }) : '', px, py, color, rad: M.size ? M.size / 2 : 3.5, up: l.kw === 'max' });
+    });
     right.sort((a, b) => a.top - b.top);
     for (let i = 1; i < right.length; i++) if (right[i].top < right[i - 1].top + 13) right[i].top = right[i - 1].top + 13;
     for (let i = right.length - 1; i >= 0; i--) { const lim = i === right.length - 1 ? r.y + r.h - 13 : right[i + 1].top - 13; if (right[i].top > lim) right[i].top = lim; }
     right.forEach((L) => label(L.txt, r.x + r.w - 4, Math.max(r.y - 8, L.top), L.color, 'right', 'top'));
+    if (marks.length) {
+      // Max arriba y Min abajo; se invierte si se sale del área o pisa otra etiqueta, y se ancla hacia dentro cerca de los bordes.
+      ctx.font = `500 10.5px ${C.fontData}`;
+      const boxes = right.map((L) => { const w = ctx.measureText(L.txt).width, t = Math.max(r.y - 8, L.top); return [r.x + r.w - 4 - w, t, r.x + r.w - 4, t + 12]; });
+      const hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+      marks.forEach((m) => {
+        if (!m.txt) return;
+        const w = ctx.measureText(m.txt).width, gap = 10;
+        const align = m.px - w / 2 < r.x + 2 ? 'left' : m.px + w / 2 > r.x + r.w - 2 ? 'right' : 'center';
+        const tx = align === 'left' ? Math.max(r.x + 2, m.px - 6) : align === 'right' ? Math.min(r.x + r.w - 2, m.px + 6) : m.px;
+        const x0 = align === 'left' ? tx : align === 'right' ? tx - w : tx - w / 2;
+        const box = (up) => (up ? [x0, m.py - gap - 12, x0 + w, m.py - gap] : [x0, m.py + gap, x0 + w, m.py + gap + 12]);
+        const fits = (up) => (up ? m.py - gap - 12 >= r.y - 8 : m.py + gap + 12 <= r.y + r.h);
+        let up = m.up;
+        if (!fits(up) || (hit(box(up)) && fits(!up) && !hit(box(!up)))) up = !up;
+        let b = box(up), o;
+        // Aún pisa otra etiqueta (p. ej. la de su propia línea en el borde derecho): se aparta en su dirección.
+        for (let k = 0; k < 4 && (o = boxes.find((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])); k++) {
+          const d = up ? o[1] - 1 - b[3] : o[3] + 1 - b[1];
+          if (up ? b[1] + d < r.y - 8 : b[3] + d > r.y + r.h) break;
+          b = [b[0], b[1] + d, b[2], b[3] + d];
+        }
+        boxes.push(b);
+        label(m.txt, tx, up ? b[3] : b[1], m.color, align, up ? 'bottom' : 'top');
+      });
+    }
     this._xlines.forEach((l) => {
       if (!l.label) return;
       const x = this._sx(l.x); if (x < r.x - 1 || x > r.x + r.w + 1) return;
@@ -2819,6 +2859,11 @@ export class PocketChart {
     });
     if (this._multi && this._primary) this._useAxis(this._primary);
     ctx.restore();
+    if (marks.length) { // el punto entero aunque el extremo caiga en el borde del área
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x - 9, r.y - 9, r.w + 18, r.h + 18); ctx.clip();
+      marks.forEach((m) => { ctx.fillStyle = this._alpha(m.color, 0.22); ctx.beginPath(); ctx.arc(m.px, m.py, m.rad + 4.5, 0, Math.PI * 2); ctx.fill(); this._dot(m.px, m.py, m.rad, m.color, 1.5); });
+      ctx.restore();
+    }
     ctx.font = `11px ${C.fontData}`;
   }
 
