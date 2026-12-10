@@ -4,7 +4,7 @@ import type { PocketChartOptions, Series, InspectEvent, ZoomEndEvent, ImageOptio
 
 export interface PocketChartViewHandle {
   zoomTo(from: number | Date, to: number | Date, animate?: boolean): void;
-  zoomBy(k: number): void;
+  zoomBy(k: number, source?: string): void;
   resetZoom(): void;
   getZoom(): Promise<{ from: number; to: number; zoomed: boolean }>;
   clearInspect(): void;

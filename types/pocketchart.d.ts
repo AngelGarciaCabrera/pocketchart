@@ -274,6 +274,8 @@ export interface PocketChartOptions {
   zoomControls?: 'auto' | boolean;
   /** Barra con el rango visible y "Restablecer" ('auto' = sólo con zoom). */
   rangeBar?: 'auto' | boolean;
+  /** `false` quita el botón "Restablecer zoom" de la cabecera y de la barra de rango. Doble toque y tecla 0 siguen reiniciando. Por defecto `true`. */
+  resetButton?: boolean;
   /** Zoom controlado. */
   zoomRange?: { from: XValue; to: XValue } | null;
   /** Panel de valores bajo el gráfico (fecha y cada serie). */
@@ -390,8 +392,9 @@ export declare class PocketChart {
   load(src: Promise<Series[] | PocketChartOptions> | (() => Promise<Series[] | PocketChartOptions>), loader?: { type?: LoaderType; text?: string }): Promise<this>;
   replay(): this;
   zoomTo(from: XValue, to: XValue, animate?: boolean, source?: string): this;
-  zoomBy(k: number): this;
-  resetZoom(): this;
+  /** `source` llega en el evento `zoomEnd` (por defecto `'api'`), útil para sincronizar gráficas. */
+  zoomBy(k: number, source?: string): this;
+  resetZoom(source?: string): this;
   getZoom(): { from: number; to: number; zoomed: boolean };
   clearInspect(): this;
   select(x: XValue): this;

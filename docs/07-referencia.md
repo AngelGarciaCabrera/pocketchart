@@ -211,6 +211,7 @@ PocketChart.create('#grafico', {
 | `zoom` | `true` | También `{ minPoints: 4 }`: puntos visibles como mínimo al acercar |
 | `zoomControls` | `'auto'` | Botones − y + en la cabecera |
 | `rangeBar` | `'auto'` | Rango visible (inicio – fin) y botón "Restablecer" cuando hay zoom |
+| `resetButton` | `true` | `false`: sin botón "Restablecer zoom" (ni en la cabecera ni en la barra de rango). Doble toque, tecla `0` y `resetZoom()` siguen funcionando |
 | `zoomRange` | `null` | Zoom controlado `{ from, to }` |
 | `fullscreen` | `true` | `'external'`: emite `fullscreenRequest` para que tu app abra su modal |
 | `lite` | `false` | Modo ligero para pantallas con varios gráficos |
@@ -404,7 +405,7 @@ Plantillas del tooltip: `{x}`, `{series}`, `{value}`, `{unit}`, `{total}` y `{pe
 - **`zoomEnd`:** se emite **una vez** al terminar cada gesto: `{ from, to, zoomed, source }` (`pinch`, `pan`, `wheel`, `button`, `reset`, `doubletap`, `keyboard`, `navigator`, `api`). `zoom` sigue llegando en cada fotograma.
 - **Zoom controlado:** `zoomRange: { from, to }` y `chart.setData(series, { keepView: true })` (los datos nuevos no hacen saltar la vista).
 - **`interactionStart` / `interactionEnd`:** para bloquear el scroll de la pantalla mientras se arrastra el gráfico.
-- **Métodos:** `zoomTo(from, to)` (acepta fechas), `zoomBy(0.5)`, `resetZoom()`, `getZoom()`, `select(x)`, `clearInspect()`.
+- **Métodos:** `zoomTo(from, to)` (acepta fechas), `zoomBy(0.5, source?)` (`source` llega en `zoomEnd`; por defecto `'api'`), `resetZoom()`, `getZoom()`, `select(x)`, `clearInspect()`.
 - **Gestos:** pellizco y arrastre con Pointer Events y respaldo con eventos `touch*` si el navegador cancela los punteros.
 
 ## Bandas de fondo

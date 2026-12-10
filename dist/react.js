@@ -1,5 +1,5 @@
-// ../../../../../mnt/attach/project-files/pocketchart/integrations/react/PocketChart.jsx
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+// integrations/react/PocketChart.jsx
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { create } from "pocketchart";
 import { jsx } from "react/jsx-runtime";
 var EVENTS = {
@@ -16,6 +16,7 @@ var EVENTS = {
   onInteractionEnd: "interactionEnd",
   onFullscreenRequest: "fullscreenRequest"
 };
+var useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 var keyOf = (o) => JSON.stringify(o, (k, v) => typeof v === "function" ? `fn:${v.toString().length}` : v);
 var PocketChart = forwardRef(function PocketChart2(props, ref) {
   const { series, loading, options = {}, className, style, ...rest } = props;
@@ -27,7 +28,7 @@ var PocketChart = forwardRef(function PocketChart2(props, ref) {
   const opts = { ...options, ...direct };
   const optsKey = keyOf(opts);
   for (const k in EVENTS) handlers.current[k] = props[k];
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     const c = create(el.current, { ...opts, series: series || [], loading: !!loading });
     for (const [prop, evt] of Object.entries(EVENTS)) c.on(evt, (d) => handlers.current[prop]?.(d));
     chart.current = c;

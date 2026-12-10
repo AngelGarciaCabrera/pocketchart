@@ -129,7 +129,7 @@ function useBridge() {
   const api = useCallback((key) => ({
     resetZoom: () => post({ type: 'call', key, method: 'resetZoom', args: ['api'] }),
     zoomTo: (from, to, animate = true) => post({ type: 'call', key, method: 'zoomTo', args: [from instanceof Date ? from.getTime() : from, to instanceof Date ? to.getTime() : to, animate] }),
-    zoomBy: (k) => post({ type: 'call', key, method: 'zoomBy', args: [k] }),
+    zoomBy: (k, source) => post({ type: 'call', key, method: 'zoomBy', args: source === undefined ? [k] : [k, source] }),
     getZoom: () => request(key, 'getZoom'),
     clearInspect: () => post({ type: 'call', key, method: 'clearInspect' }),
     select: (x) => post({ type: 'call', key, method: 'select', args: [x instanceof Date ? x.getTime() : x] }),

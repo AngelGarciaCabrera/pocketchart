@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.11.1 — 2026-12-10
+- React: el `ref` ya entrega la gráfica desde el primer render. La gráfica se crea en un `useLayoutEffect` (con `useEffect` en el servidor, sin avisos de SSR), así existe cuando se asigna el `ref` y está disponible en los efectos del componente padre. Vuelve a `null` al desmontar.
+- Opción `resetButton: false`: quita el botón "Restablecer zoom" de la cabecera y de la barra de rango. Doble toque, tecla `0` y `resetZoom()` siguen funcionando.
+- Tipos: `zoomBy(k, source?)` y `resetZoom(source?)`. El `source` llega en `zoomEnd`, útil para distinguir el zoom de cada gráfica al sincronizarlas. En React Native, `ref.current.zoomBy(k, source)` también lo pasa.
+
 ## 0.11.0 — 2026-12-04
 - `yLines[].mark`: con `value: 'max' | 'min'`, marca dónde ocurre el extremo visible con un punto con halo del color de la serie y una etiqueta (`markLabel`, por defecto `'{name} {value} · {x}'`, con `{x}` en el formato de `tooltip.dateFormat`). En un empate gana la primera ocurrencia. Max arriba y Min abajo, invertida si no cabe o pisa otra etiqueta y anclada hacia dentro en los bordes. Se recalcula con el zoom y funciona con varios ejes y en `toImage()`.
 - Sin `mark`, el dibujo es idéntico al de 0.10.0.

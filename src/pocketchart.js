@@ -1,5 +1,5 @@
 /*!
- * PocketChart v0.11.0 — gráficos mobile-first, sin dependencias.
+ * PocketChart v0.11.1 — gráficos mobile-first, sin dependencias.
  * Canvas 2D + Pointer Events. Funciona en vanilla JS, como Web Component
  * (<pocket-chart>) y dentro de cualquier framework o WebView.
  */
@@ -49,6 +49,7 @@ const DEFAULTS = {
   navigator: 'auto',       // mini-mapa para navegar cuando hay zoom
   zoomControls: 'auto',    // botones − y + en la cabecera ('auto' = si hay zoom y no es pie/donut)
   rangeBar: 'auto',        // barra con el rango visible y "Restablecer" ('auto' = sólo con zoom)
+  resetButton: true,       // false = sin botón "Restablecer zoom" (ni en la cabecera ni en la barra de rango); doble toque y tecla 0 siguen funcionando
   zoomRange: null,         // zoom controlado: { from, to } (números, fechas o textos de fecha)
   inspector: false,        // 'bottom' = panel de valores bajo el gráfico
   lite: false,             // modo ligero para pantallas con varios gráficos
@@ -193,6 +194,7 @@ padding:5px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;opacit
 .pc-range-t{font-family:var(--pc-font-data);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .pc-range .pc-btn{height:30px;font-size:12.5px;color:var(--pc-fg);background:var(--pc-chip);padding:0 10px}
 .pc-range .pc-btn svg{width:14px;height:14px}
+.pc-range .pc-btn[hidden]{display:none}
 .pc-insp{margin-top:8px;border-top:1px solid var(--pc-line);padding-top:8px;font-size:12.5px}
 .pc-insp[hidden]{display:none}
 .pc-insp-h{font-family:var(--pc-font-data);font-size:11.5px;font-weight:500;color:var(--pc-muted);margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1065,7 +1067,7 @@ export class PocketChart {
     let html = '';
     const zc = !this._isPie && o.zoom && (o.zoomControls === true || o.zoomControls === 'auto');
     if (zc) html += `<button class="pc-btn" data-act="zout" aria-label="${t.zoomOut}" title="${t.zoomOut}"${this.isZoomed ? '' : ' disabled style="opacity:.35"'}>${ICONS.minus}</button><button class="pc-btn" data-act="zin" aria-label="${t.zoomIn}" title="${t.zoomIn}">${ICONS.plus}</button>`;
-    if (this.isZoomed && !this._isPie && !this._rangeOn) html += `<button class="pc-btn" data-act="reset" aria-label="${t.reset}" title="${t.reset}">${ICONS.reset}</button>`;
+    if (this.isZoomed && !this._isPie && !this._rangeOn && o.resetButton !== false) html += `<button class="pc-btn" data-act="reset" aria-label="${t.reset}" title="${t.reset}">${ICONS.reset}</button>`;
     const EX = this._exportOpts;
     if (EX && EX.button !== false && EX.formats.length) html += `<button class="pc-btn" data-act="dl" aria-haspopup="menu" aria-label="${t.download}" title="${t.download}">${ICONS.download}</button>`;
     if (o.fullscreen) html += `<button class="pc-btn" data-act="fs" aria-label="${fs ? t.exit : t.fullscreen}" title="${fs ? t.exit : t.fullscreen}">${fs ? ICONS.close : ICONS.expand}</button>`;
@@ -1074,6 +1076,7 @@ export class PocketChart {
     this.$rotate.textContent = t.rotate;
     this.$range.querySelector('.pc-btn').innerHTML = `${ICONS.reset}<span>${esc(t.resetShort)}</span>`;
     this.$range.querySelector('.pc-btn').setAttribute('aria-label', t.reset);
+    this.$range.querySelector('.pc-btn').hidden = o.resetButton === false;
     this.$insp.hidden = this.opts.inspector !== 'bottom' || this._isPie;
     this.$canvas.setAttribute('aria-label', [o.title || t.chart, o.subtitle].filter(Boolean).join('. '));
   }
